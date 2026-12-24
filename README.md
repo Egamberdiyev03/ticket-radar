@@ -2,7 +2,66 @@
 
 Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foydalanuvchi yo'nalish va sanani tanlaydi, bot davriy tekshiradi va mos joy chiqsa xabar yuboradi. Bot chipta sotib olmaydi.
 
-> Temir yo'l va avia hozircha **Fake provider** bilan ishlaydi: reyslar, narxlar va joylar o'ylab topilgan va botda `TEST` belgisi bilan chiqadi. Avtobus uchun avtoticket.uz provider'i yozilgan, lekin sayt ruxsatini kutmoqda (pastga qarang), hozircha u ham Fake.
+> Serverda avtobus avtoticket.uz, temir yo'l eticket.uzrailpass.uz saytidan haqiqiy ma'lumot bilan ishlaydi. Avia uchun hali manba ulanmagan: u lokal ishga tushirishda **Fake provider** bilan ishlaydi (reyslar o'ylab topilgan, `TEST` belgisi bilan chiqadi), serverda esa ko'rsatilmaydi.
+
+## Serverga o'rnatish
+
+Docker, uning Compose va Buildx qo'shimchalari bor Ubuntu server kerak. Tekshirish:
+
+```bash
+docker compose version && docker buildx version
+```
+
+Xato chiqsa (masalan, `unknown shorthand flag: 'f' in -f`), qo'shimchalarni o'rnating:
+
+```bash
+sudo apt update
+if dpkg -s docker-ce >/dev/null 2>&1; then
+  sudo apt install -y docker-compose-plugin docker-buildx-plugin
+else
+  sudo apt install -y docker-compose-v2 docker-buildx
+fi
+```
+
+Bot o'z bazasi bilan alohida konteynerlarda ishlaydi va tashqariga port ochmaydi. Xotira chegarasi: bot 1 GB, baza 256 MB.
+
+```bash
+git clone https://github.com/Egamberdiyev03/ticket-radar.git
+cd ticket-radar
+cp .env.example .env
+nano .env                 # parol va @BotFather bergan token
+docker compose -f compose.server.yaml up -d
+```
+
+Image GitHub'da yig'iladi (linux/amd64), serverda hech narsa yig'ilmaydi. `unauthorized` yoki `denied` xatosi chiqsa, image hali yopiq: uni [Packages](https://github.com/Egamberdiyev03?tab=packages) sahifasida public qiling yoki quyidagi avtomatik yangilashni sozlang, unga bu kerak emas.
+
+| Vazifa | Buyruq |
+| --- | --- |
+| Loglarni ko'rish | `docker compose -f compose.server.yaml logs -f bot` |
+| Yangilash | `main`'ga merge qiling, qolganini GitHub Actions bajaradi |
+| To'xtatish (obunalar saqlanadi) | `docker compose -f compose.server.yaml down` |
+
+Server qayta yonsa, bot o'zi ishga tushadi.
+
+### Avtomatik yangilash
+
+`.github/workflows/ci.yml` har bir pull request'da build va testlarni bajaradi. `main`'ga merge bo'lganda image'ni yig'ib, serverdagi `deploy/deploy.sh` ni ishga tushiradi. Yangi versiya 30 soniya ichida yiqilsa, oldingisi qaytariladi va workflow xato bilan tugaydi. `.env` va obunalar bazasiga tegilmaydi.
+
+Bir marta sozlash:
+
+1. Serverda kalit yarating. Skript ikkita qiymat chiqaradi:
+
+   ```bash
+   cd ~/ticket-radar
+   git fetch origin main:refs/remotes/origin/main && git checkout --detach origin/main
+   deploy/setup.sh
+   ```
+
+2. Ularni [Secrets](https://github.com/Egamberdiyev03/ticket-radar/settings/secrets/actions) sahifasida `DEPLOY_KNOWN_HOSTS` va `DEPLOY_SSH_KEY` nomi bilan qo'shing.
+3. AWS'da serverning Security Group'ida 22-port GitHub'dan ochiq bo'lsin. GitHub'ning doimiy IP manzili yo'q, shuning uchun manba `0.0.0.0/0` bo'ladi. Oldin serverga parol bilan kirish o'chiqligini tekshiring: `sudo sshd -T | grep passwordauthentication` javobi `no` bo'lsin.
+4. [Actions](https://github.com/Egamberdiyev03/ticket-radar/actions/workflows/ci.yml) sahifasida **Run workflow** ni bosing.
+
+Bu kalit serverda faqat `deploy/deploy.sh` ni ishga tushira oladi. Server IP manzili o'zgarsa (Elastic IP bo'lmasa, EC2'ni to'xtatib yoqqanda o'zgaradi), 1 va 2-qadamni takrorlang.
 
 ## Kerakli dasturlar
 
@@ -10,7 +69,7 @@ Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foy
 - Docker (PostgreSQL va integratsion testlar uchun) yoki o'rnatilgan PostgreSQL
 - [@BotFather](https://t.me/BotFather) bergan bot tokeni
 
-## Ishga tushirish
+## Lokal ishga tushirish
 
 Buyruqlar repozitoriy ildizidan bajariladi.
 
@@ -47,16 +106,33 @@ export ConnectionStrings__Postgres="..."
 
 ## Avtobus: avtoticket.uz
 
-> **Hali ishlamaydi.** Provider yozilgan, lekin 2026-12-24 dagi sinovda sayt o'z sahifalaridan boshqa joydan kelgan so'rovni rad etdi (`403 Access denied: origin is not allowed`). Haqiqiy ma'lumot olish uchun sayt egasidan API ruxsati kerak. Bot bu cheklovni aylanib o'tmaydi.
+Sayt o'z sahifalaridan boshqa joydan kelgan API so'rovini rad etadi, ochiq API'si esa yo'q. Shuning uchun bot sahifani haqiqiy brauzerda (Chromium) ochadi va sahifa o'zi yuklagan reyslarni o'qiydi.
 
-Token berilmasa avtobus ham Fake provider bilan ishlaydi. Ruxsat olingach, berilgan tokenni yozing (`Bearer` so'zisiz):
+- Hech narsa soxtalashtirilmaydi: brauzer o'zini yashirmaydi. Sayt rad etsa yoki tekshiruv (captcha) so'rasa, bot uni aylanib o'tmaydi, kutish vaqtini 1 daqiqadan 1 soatgacha uzaytirib boradi.
+- Manba 30 daqiqa javob bermasa, bot obunachilarga yozadi. Tiklanganda ham yozadi.
+- Obunalar har 30 soniyada ko'rilsa ham, bitta yo'nalish saytdan ko'pi bilan 3 daqiqada bir marta olinadi, orada saqlangan javob ishlatiladi.
+- Sayt egasi bunga alohida ruxsat bermagan. Ko'p odamga ochishdan oldin ulardan rasmiy API yoki ruxsat so'rang.
+- Viloyat va bekatlar ro'yxati `src/TicketRadar.Core/Search/BusStops.cs` da. U saytdan 2026-12-24 kuni olingan, yangi bekatlar qo'lda qo'shiladi. Ro'yxat har bir juftlik orasida reys borligini bildirmaydi.
+
+Serverda bu yoqilgan. Lokal yoqish uchun brauzerni bir marta o'rnating (PowerShell 7 kerak), keyin `Avtoticket:Enabled` ni `true` qiling:
 
 ```bash
-dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Token" "TOKEN"
+dotnet build
+pwsh src/TicketRadar.Worker/bin/Debug/net10.0/playwright.ps1 install chromium
+dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Enabled" "true"
 ```
 
-- Sayt so'rovlar sonini cheklaydi. Shuning uchun tekshirish har 30 soniyada bo'lsa ham, bitta yo'nalish saytdan ko'pi bilan 3 daqiqada bir marta so'raladi, orada saqlangan javob ishlatiladi.
-- Viloyat va bekatlar ro'yxati `src/TicketRadar.Core/Search/BusStops.cs` da. U saytdan 2026-12-24 kuni olingan, yangi bekatlar qo'lda qo'shiladi. Ro'yxat har bir juftlik orasida reys borligini bildirmaydi.
+## Temir yo'l: eticket.uzrailpass.uz
+
+eticket.railway.uz endi shu manzilga yo'naltiradi. Bot saytdagi qidiruv formasini oddiy foydalanuvchidek to'ldiradi va sahifa o'zi olgan poyezdlar ro'yxatini o'qiydi. Avtobus bilan bitta brauzerdan foydalanadi, rad etilganda kutish va obunachiga xabar berish qoidalari ham o'sha.
+
+- Sayt ketma-ket ko'p qidirganni vaqtincha to'sadi, chegarasini aytmaydi. Shuning uchun qidiruvlar orasida 10 soniya, bitta yo'nalish uchun kamida 3 daqiqa kutiladi.
+- Saytning oferta va maxfiylik sahifalarida avtomatik so'rovni taqiqlovchi band topilmadi (2026-12-24), lekin alohida ruxsat ham olinmagan.
+- Sayt formasida tugmasi bor 16 ta stansiya qo'llanadi: `src/TicketRadar.Infrastructure/Providers/Railway/RailwayStation.cs`.
+- 751–788 poyezdlarda (Afrosiyob, Jaloliddin Manguberdi) klass Ekonom, Biznes yoki VIP, qolganlarida vagon turi. Bir turda bir necha narx bo'lsa, sayt kabi eng arzoni ko'rsatiladi.
+- Faqat kassada sotiladigan poyezdlar haqida xabar berilmaydi.
+
+Lokal yoqish: brauzer yuqoridagidek o'rnatiladi, so'ng `Railway:Enabled` `true` qilinadi.
 
 ## Buyruqlar
 
@@ -73,11 +149,17 @@ dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Token" "TOK
 | Kalit | Standart | Ma'nosi |
 | --- | --- | --- |
 | `Polling:Interval` | `00:00:30` | Tekshirish oralig'i (kamida 10 soniya). Oldingi tekshiruv tugamasa, keyingisi kutadi |
-| `Polling:ProviderTimeout` | `00:00:20` | Bitta so'rov uchun kutish chegarasi |
+| `Polling:ProviderTimeout` | `00:01:00` | Bitta so'rov uchun kutish chegarasi |
+| `Polling:OutageNotice` | `00:30:00` | Manba qancha javob bermasa, obunachiga aytiladi |
 | `Polling:MaxParallelRequests` | `4` | Bir vaqtdagi so'rovlar soni |
 | `Subscriptions:MaxPerUser` | `10` | Bir foydalanuvchining faol obunalari (ko'pi bilan 30) |
+| `Avtoticket:Enabled` | `false` | Avtobusni haqiqiy saytdan olish |
 | `Avtoticket:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi |
-| `Avtoticket:RequestSpacing` | `00:00:03` | Saytga ketma-ket so'rovlar orasidagi tanaffus |
+| `Avtoticket:RequestSpacing` | `00:00:05` | Sahifani ketma-ket ochishlar orasidagi tanaffus |
+| `Railway:Enabled` | `false` | Temir yo'lni haqiqiy saytdan olish |
+| `Railway:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi (kamida 3 daqiqa) |
+| `Railway:RequestSpacing` | `00:00:10` | Ketma-ket qidiruvlar orasidagi tanaffus |
+| `FakeProviders:Enabled` | `true` | Fake manbalarni ko'rsatish |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 
 Fake xabarlarni tezroq ko'rish uchun `FakeProviders:ChangeInterval` ni ham `00:00:30` qiling.

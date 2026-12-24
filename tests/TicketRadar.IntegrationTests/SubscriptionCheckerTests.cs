@@ -190,6 +190,31 @@ public class SubscriptionCheckerTests(PostgresFixture postgres)
             await context.Subscriptions.OrderBy(s => s.TravelDate).Select(s => s.Status).ToListAsync(Ct));
     }
 
+    [Fact]
+    public async Task Long_outage_is_reported_once_and_so_is_the_recovery()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        var user = await db.AddUserAsync();
+        await Subscriptions(db).SubscribeAsync(user.Id, TrainDraft, Ct);
+        var checker = Checker(db);
+
+        _train.Error = new InvalidOperationException("down");
+        await checker.RunCycleAsync(Ct);
+        _time.Advance(TimeSpan.FromMinutes(29));
+        await checker.RunCycleAsync(Ct);
+        Assert.Empty(_notifier.Outages);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await checker.RunCycleAsync(Ct);
+        await checker.RunCycleAsync(Ct);
+        Assert.Equal([(user.Id, false)], _notifier.Outages);
+
+        _train.Error = null;
+        await checker.RunCycleAsync(Ct);
+        await checker.RunCycleAsync(Ct);
+        Assert.Equal([(user.Id, false), (user.Id, true)], _notifier.Outages);
+    }
+
     private sealed class StubProvider(string name, TransportType transport) : ITicketProvider
     {
         public string Name => name;
@@ -224,6 +249,14 @@ public class SubscriptionCheckerTests(PostgresFixture postgres)
             }
 
             Sent.Add((subscription.UserId, offers));
+            return Task.CompletedTask;
+        }
+
+        public List<(long UserId, bool Recovered)> Outages { get; } = [];
+
+        public Task NotifyOutageAsync(Subscription subscription, bool recovered, CancellationToken cancellationToken)
+        {
+            Outages.Add((subscription.UserId, recovered));
             return Task.CompletedTask;
         }
     }

@@ -21,6 +21,11 @@ public static class Catalog
     /// <summary>Bus sources do not divide seats into classes.</summary>
     public const string StandardBusClass = "Standart";
 
+    public const string EconomyTrainClass = "Ekonom";
+    public const string BusinessTrainClass = "Biznes";
+    public const string VipTrainClass = "VIP";
+    public const string OpenSleeperClass = "Platskart";
+
     private const string Tashkent = "Asia/Tashkent";
     private static readonly TransportType[] All = [TransportType.Train, TransportType.Flight];
     private static readonly TransportType[] Land = [TransportType.Train];
@@ -37,9 +42,14 @@ public static class Catalog
         new("TMJ", "Termiz", Tashkent, All),
         new("AZN", "Andijon", Tashkent, All),
         new("NMA", "Namangan", Tashkent, All),
-        new("FEG", "Farg'ona", Tashkent, All),
+        new("FEG", "Farg'ona", Tashkent, Air),
         new("NVI", "Navoiy", Tashkent, All),
         new("JIZ", "Jizzax", Tashkent, Land),
+        new("KHV", "Xiva", Tashkent, Land),
+        new("GUL", "Guliston", Tashkent, Land),
+        new("QQN", "Qo'qon", Tashkent, Land),
+        new("MRG", "Marg'ilon", Tashkent, Land),
+        new("POP", "Pop", Tashkent, Land),
         new("MOW", "Moskva", "Europe/Moscow", Air),
         new("IST", "Istanbul", "Europe/Istanbul", Air),
         new("DXB", "Dubay", "Asia/Dubai", Air),
@@ -56,7 +66,8 @@ public static class Catalog
 
     public static IReadOnlyList<string> FareClassesFor(TransportType transport) => transport switch
     {
-        TransportType.Train => ["Platskart", "Kupe", "SV"],
+        TransportType.Train =>
+            [EconomyTrainClass, BusinessTrainClass, VipTrainClass, "O'rindiqli", OpenSleeperClass, "Kupe", "SV"],
         TransportType.Flight => ["Ekonom", "Biznes"],
         TransportType.Bus => [StandardBusClass],
         _ => [],

@@ -2,12 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using TicketRadar.Core.Providers;
 using TicketRadar.Infrastructure.Checking;
 using TicketRadar.Infrastructure.Persistence;
 using TicketRadar.Infrastructure.Providers.Avtoticket;
 using TicketRadar.Infrastructure.Providers.Fake;
+using TicketRadar.Infrastructure.Providers.Railway;
+using TicketRadar.Infrastructure.Providers.Web;
 using TicketRadar.Infrastructure.Subscriptions;
 
 namespace TicketRadar.Infrastructure;
@@ -36,27 +37,47 @@ public static class DependencyInjection
 
         // Ticket sources: one line each. Replace the fakes here once real providers exist.
         services.AddValidatedOptions<FakeProviderOptions>(configuration, FakeProviderOptions.Section);
-        services.AddSingleton<ITicketProvider, FakeTrainProvider>();
-        services.AddSingleton<ITicketProvider, FakeFlightProvider>();
-        services.AddBusProvider(configuration);
+        var fakes = configuration.GetValue($"{FakeProviderOptions.Section}:{nameof(FakeProviderOptions.Enabled)}", true);
+        if (fakes)
+        {
+            services.AddSingleton<ITicketProvider, FakeFlightProvider>();
+        }
+
+        services.AddSingleton<SharedBrowser>();
+        services.AddTrainProvider(configuration, fakes);
+        services.AddBusProvider(configuration, fakes);
 
         return services;
     }
 
-    /// <summary>The real source needs a token; without one the bot still runs on invented trips.</summary>
-    private static void AddBusProvider(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>The real source needs a browser on this machine; without it the bot runs on invented trips.</summary>
+    private static void AddTrainProvider(this IServiceCollection services, IConfiguration configuration, bool fakes)
+    {
+        services.AddValidatedOptions<RailwayOptions>(configuration, RailwayOptions.Section);
+        if (configuration.GetValue<bool>($"{RailwayOptions.Section}:{nameof(RailwayOptions.Enabled)}"))
+        {
+            services.AddSingleton<IRailwaySite, RailwayBrowser>();
+            services.AddSingleton<ITicketProvider, RailwayProvider>();
+        }
+        else if (fakes)
+        {
+            services.AddSingleton<ITicketProvider, FakeTrainProvider>();
+        }
+    }
+
+    /// <summary>Works like the train source.</summary>
+    private static void AddBusProvider(this IServiceCollection services, IConfiguration configuration, bool fakes)
     {
         services.AddValidatedOptions<AvtoticketOptions>(configuration, AvtoticketOptions.Section);
-        if (string.IsNullOrWhiteSpace(configuration[$"{AvtoticketOptions.Section}:{nameof(AvtoticketOptions.Token)}"]))
+        if (configuration.GetValue<bool>($"{AvtoticketOptions.Section}:{nameof(AvtoticketOptions.Enabled)}"))
+        {
+            services.AddSingleton<IAvtoticketSite, AvtoticketBrowser>();
+            services.AddSingleton<ITicketProvider, AvtoticketProvider>();
+        }
+        else if (fakes)
         {
             services.AddSingleton<ITicketProvider, FakeBusProvider>();
-            return;
         }
-
-        services.AddSingleton<ITicketProvider>(provider => new AvtoticketProvider(
-            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) }),
-            provider.GetRequiredService<IOptions<AvtoticketOptions>>(),
-            provider.GetRequiredService<TimeProvider>()));
     }
 
     public static void AddValidatedOptions<T>(this IServiceCollection services, IConfiguration configuration, string section)
