@@ -7,7 +7,6 @@ using TicketRadar.Core.Providers;
 using TicketRadar.Core.Search;
 using TicketRadar.Infrastructure.Checking;
 using TicketRadar.Infrastructure.Providers.Fake;
-using TicketRadar.Infrastructure.Subscriptions;
 using TicketRadar.Worker.Bot;
 
 namespace TicketRadar.IntegrationTests;
@@ -23,8 +22,7 @@ public class BotDialogTests(PostgresFixture postgres)
         var search = new TicketSearchService(
             providers.Length > 0 ? providers : [new FakeTrainProvider(Options.Create(new FakeProviderOptions()), _time)],
             Options.Create(new PollingOptions()), _time, NullLogger<TicketSearchService>.Instance);
-        var subscriptions = new SubscriptionService(db, Options.Create(new SubscriptionOptions { MaxPerUser = 2 }), _time);
-        return new BotDialog(new DialogStore(db, _time), subscriptions, search, _telegram, _time);
+        return new AdminBot(db, search, _telegram, _time, maxPerUser: 2).Dialog;
     }
 
     private async Task<BotReply> Say(BotDialog dialog, string text, long user = 1)

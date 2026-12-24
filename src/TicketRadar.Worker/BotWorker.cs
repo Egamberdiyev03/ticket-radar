@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Polling;
@@ -10,9 +11,20 @@ namespace TicketRadar.Worker;
 
 /// <summary>Receives Telegram updates by long polling and passes them to the dialog.</summary>
 internal sealed class BotWorker(
-    ITelegramBotClient client, BotDialog dialog, IBotMessenger messenger, ILogger<BotWorker> logger) : BackgroundService
+    ITelegramBotClient client,
+    BotDialog dialog,
+    IBotMessenger messenger,
+    IOptions<TelegramOptions> options,
+    ILogger<BotWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+
+    private static readonly BotCommand[] Commands =
+    [
+        new("search", "Chipta qidirish"),
+        new("subscriptions", "Obunalarim"),
+        new("cancel", "Bekor qilish"),
+    ];
 
     /// <summary>One user's updates run in order; different users rarely wait for each other's searches.</summary>
     private readonly SemaphoreSlim[] _userLocks = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1))];
@@ -43,13 +55,8 @@ internal sealed class BotWorker(
             try
             {
                 var me = await client.GetMe(stoppingToken);
-                await client.SetMyCommands(
-                    [
-                        new BotCommand("search", "Chipta qidirish"),
-                        new BotCommand("subscriptions", "Obunalarim"),
-                        new BotCommand("cancel", "Bekor qilish"),
-                    ],
-                    cancellationToken: stoppingToken);
+                await client.SetMyCommands(Commands, cancellationToken: stoppingToken);
+                await ShowAdminCommandAsync(stoppingToken);
                 logger.LogInformation("Bot @{Username} is running", me.Username);
                 return;
             }
@@ -63,6 +70,27 @@ internal sealed class BotWorker(
                 logger.LogWarning(exception, "Telegram is unreachable, retrying");
                 await Task.Delay(RetryDelay, stoppingToken);
             }
+        }
+    }
+
+    /// <summary>Lists /admin in the admin's own menu. The panel checks the rights itself, so this may fail.</summary>
+    private async Task ShowAdminCommandAsync(CancellationToken cancellationToken)
+    {
+        if (options.Value.AdminChatId is not { } chatId)
+        {
+            return;
+        }
+
+        try
+        {
+            await client.SetMyCommands(
+                [.. Commands, new BotCommand("admin", "Admin panel")],
+                new BotCommandScopeChat { ChatId = chatId },
+                cancellationToken: cancellationToken);
+        }
+        catch (RequestException exception)
+        {
+            logger.LogWarning(exception, "Could not add /admin to the admin's menu. Has the admin started the bot?");
         }
     }
 
@@ -116,9 +144,11 @@ internal sealed class BotWorker(
     private static BotInput? ToInput(Update update) => update switch
     {
         { Message: { Chat: { Type: ChatType.Private } chat, From: { } from } message } =>
-            new BotInput(from.Id, chat.Id, message.Text ?? ""),
+            new BotInput(from.Id, chat.Id, message.Text ?? "", Name: NameOf(from), Username: from.Username),
         { CallbackQuery: { Data: { } data, Message.Chat: { Type: ChatType.Private } chat } query } =>
-            new BotInput(query.From.Id, chat.Id, "", new ButtonPress(query.Id, data, query.Message.Id)),
+            new BotInput(query.From.Id, chat.Id, "", new ButtonPress(query.Id, data, query.Message.Id), NameOf(query.From), query.From.Username),
         _ => null,
     };
+
+    private static string NameOf(User user) => $"{user.FirstName} {user.LastName}".Trim();
 }

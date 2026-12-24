@@ -43,6 +43,23 @@ Image GitHub'da yig'iladi (linux/amd64), serverda hech narsa yig'ilmaydi. `unaut
 
 Server qayta yonsa, bot o'zi ishga tushadi.
 
+### Admin panel
+
+`/admin` buyrug'i foydalanuvchilar ro'yxati, obunalar statistikasi va saytlar holatini ko'rsatadi, hammaga xabar yuboradi va foydalanuvchini bloklaydi. Uni faqat `ADMIN_CHAT_ID` egasi ishlata oladi, bu har bir bosishda tekshiriladi. Qiymat bo'sh bo'lsa, panel hech kimga ochilmaydi.
+
+1. Botga `/id` yuboring, u chat ID'ingizni aytadi.
+2. Serverda `.env` ga yozing (qator allaqachon bo'lsa, qiymatini o'zgartiring) va botni qayta yarating:
+
+   ```bash
+   cd ~/ticket-radar
+   nano .env                 # ADMIN_CHAT_ID=123456789
+   docker compose -f compose.server.yaml --env-file .env --env-file .env.deploy up -d
+   ```
+
+`.env.deploy` ni avtomatik yangilash yaratadi, unda ishlab turgan versiya yozilgan. Avtomatik yangilash sozlanmagan bo'lsa, `--env-file` qismlarini yozmang.
+
+Baza foydalanuvchining Telegram'dagi ismi, username'i, chat ID'si va qo'shilgan vaqtini saqlaydi. Ism va username odam botga yozganda yangilanadi.
+
 ### Avtomatik yangilash
 
 `.github/workflows/ci.yml` har bir pull request'da build va testlarni bajaradi. `main`'ga merge bo'lganda image'ni yig'ib, serverdagi `deploy/deploy.sh` ni ishga tushiradi. Yangi versiya 30 soniya ichida yiqilsa, oldingisi qaytariladi va workflow xato bilan tugaydi. `.env` va obunalar bazasiga tegilmaydi.
@@ -159,6 +176,8 @@ Tokenni hech kimga yubormang va git'ga qo'shmang.
 | `/search` | Transport, yo'nalish, sana va filtrlarni tanlash, so'ng qidirish yoki obuna |
 | `/subscriptions` | Faol obunalarni ko'rish va o'chirish |
 | `/cancel` | Joriy tanlovni bekor qilish |
+| `/id` | O'z chat ID'sini bilish |
+| `/admin` | Admin panel, faqat admin uchun |
 
 ## Sozlamalar
 
@@ -166,6 +185,7 @@ Tokenni hech kimga yubormang va git'ga qo'shmang.
 
 | Kalit | Standart | Ma'nosi |
 | --- | --- | --- |
+| `Telegram:AdminChatId` | yo'q | `/admin` panelini ochadigan odamning chat ID'si |
 | `Polling:Interval` | `00:00:30` | Tekshirish oralig'i (kamida 10 soniya). Oldingi tekshiruv tugamasa, keyingisi kutadi |
 | `Polling:ProviderTimeout` | `00:01:00` | Bitta so'rov uchun kutish chegarasi |
 | `Polling:OutageNotice` | `00:30:00` | Manba qancha javob bermasa, obunachiga aytiladi |

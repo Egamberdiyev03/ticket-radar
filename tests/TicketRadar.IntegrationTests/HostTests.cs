@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +26,7 @@ public class HostTests(PostgresFixture postgres)
         using var host = BuildHost(db, telegram, new()
         {
             ["Telegram:BotToken"] = Token,
+            ["Telegram:AdminChatId"] = "42",
             ["Polling:Interval"] = "00:00:10",
             ["FakeProviders:ChangeInterval"] = "00:00:10",
         });
@@ -49,6 +51,36 @@ public class HostTests(PostgresFixture postgres)
         }
 
         await telegram.WaitForAsync("sendMessage", "Joy topildi", TimeSpan.FromSeconds(60));
+
+        await telegram.WaitForAsync("setMyCommands", "admin");
+        telegram.Say("/admin");
+        await telegram.WaitForAsync("sendMessage", "Admin panel");
+        await using (var context = db.CreateDbContext())
+        {
+            Assert.Equal("Test", (await context.Users.SingleAsync(TestContext.Current.CancellationToken)).Name);
+        }
+
+        await db.AddUserAsync(43);
+        telegram.Press("adm:write");
+        await telegram.WaitForAsync("editMessageText", "Hammaga yuboriladigan");
+        telegram.Say("Yangilik");
+        await telegram.WaitForAsync("sendMessage", "1 kishiga");
+        telegram.Press("adm:send:1");
+        await telegram.WaitForAsync("sendMessage", "Yetib bordi: 1");
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>compose.server.yaml passes an empty value when .env has no ADMIN_CHAT_ID.</summary>
+    [Fact]
+    public async Task Empty_admin_id_means_no_admin()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        using var telegram = new FakeTelegram();
+        using var host = BuildHost(db, telegram, new() { ["Telegram:BotToken"] = Token, ["Telegram:AdminChatId"] = "" });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        telegram.Say("/admin");
+        await telegram.WaitForAsync("sendMessage", "Salom!");
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
@@ -149,6 +181,9 @@ public class HostTests(PostgresFixture postgres)
                     case "getUpdates":
                         await Task.Delay(50);
                         result = _updates.TryDequeue(out var update) ? new[] { update } : [];
+                        break;
+                    case "setMyCommands":
+                        _calls.Enqueue((method, body));
                         break;
                     case "sendMessage" or "editMessageText":
                         var text = JsonDocument.Parse(body).RootElement.GetProperty("text").GetString()!;

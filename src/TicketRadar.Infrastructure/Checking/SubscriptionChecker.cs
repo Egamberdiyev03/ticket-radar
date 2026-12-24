@@ -11,6 +11,8 @@ using TicketRadar.Infrastructure.Subscriptions;
 
 namespace TicketRadar.Infrastructure.Checking;
 
+public sealed record CycleReport(DateTimeOffset FinishedAt, int Subscriptions, int Queries);
+
 /// <summary>One polling cycle: expire, query providers once per distinct query, notify about new offers.</summary>
 public sealed class SubscriptionChecker(
     IDbContextFactory<TicketRadarDbContext> dbFactory,
@@ -23,6 +25,9 @@ public sealed class SubscriptionChecker(
 {
     /// <summary>Queries whose source keeps failing. Cycles never overlap, so no locking is needed.</summary>
     private readonly Dictionary<(TicketQuery Query, string Provider), Outage> _outages = [];
+
+    /// <summary>The last cycle that ran to the end, or null when none has since startup.</summary>
+    public CycleReport? LastCycle { get; private set; }
 
     public async Task RunCycleAsync(CancellationToken cancellationToken)
     {
@@ -52,9 +57,11 @@ public sealed class SubscriptionChecker(
             _outages.Remove(ended);
         }
 
+        var cycle = new CycleReport(timeProvider.GetUtcNow(), groups.Sum(g => g.Value.Count), groups.Count);
+        LastCycle = cycle;
         logger.LogInformation(
             "Cycle finished: {Expired} expired, {Subscriptions} subscriptions checked with {Queries} queries",
-            expired, groups.Sum(g => g.Value.Count), groups.Count);
+            expired, cycle.Subscriptions, cycle.Queries);
     }
 
     private async Task<List<Subscription>> LoadActiveAsync(CancellationToken cancellationToken)
@@ -62,7 +69,7 @@ public sealed class SubscriptionChecker(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         return await db.Subscriptions.AsNoTracking()
             .Include(s => s.User)
-            .Where(s => s.Status == SubscriptionStatus.Active && !s.User.IsBlocked)
+            .Where(s => s.Status == SubscriptionStatus.Active && !s.User.IsBlocked && !s.User.IsBanned)
             .OrderBy(s => s.Id)
             .ToListAsync(cancellationToken);
     }
@@ -208,8 +215,9 @@ public sealed class SubscriptionChecker(
 
     private sealed record Outage(DateTimeOffset Since, bool Announced = false);
 
-    /// <summary>The user may have cancelled, or blocked the bot, while providers were being queried.</summary>
+    /// <summary>The user may have cancelled, blocked the bot or been banned while providers were being queried.</summary>
     private static Task<bool> IsStillActiveAsync(TicketRadarDbContext db, long subscriptionId, CancellationToken cancellationToken) =>
         db.Subscriptions.AnyAsync(
-            s => s.Id == subscriptionId && s.Status == SubscriptionStatus.Active && !s.User.IsBlocked, cancellationToken);
+            s => s.Id == subscriptionId && s.Status == SubscriptionStatus.Active && !s.User.IsBlocked && !s.User.IsBanned,
+            cancellationToken);
 }

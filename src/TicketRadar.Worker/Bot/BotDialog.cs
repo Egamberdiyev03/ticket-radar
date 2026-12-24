@@ -7,7 +7,8 @@ using TicketRadar.Infrastructure.Subscriptions;
 namespace TicketRadar.Worker.Bot;
 
 /// <summary>A text message, or a button press when <paramref name="Button"/> is set.</summary>
-public sealed record BotInput(long TelegramUserId, long ChatId, string Text, ButtonPress? Button = null);
+public sealed record BotInput(
+    long TelegramUserId, long ChatId, string Text, ButtonPress? Button = null, string? Name = null, string? Username = null);
 
 public sealed record ButtonPress(string CallbackId, string Data, int? MessageId);
 
@@ -19,6 +20,7 @@ public sealed class BotDialog(
     DialogStore store,
     SubscriptionService subscriptions,
     TicketSearchService search,
+    AdminPanel admin,
     IBotMessenger messenger,
     TimeProvider timeProvider)
 {
@@ -35,10 +37,13 @@ public sealed class BotDialog(
 
     private static readonly BotReply Welcome = new(
         "Salom! Men temir yo'l, avia va avtobus chiptalarini kuzataman va joy (aviada narx) chiqsa xabar beraman. " +
-        "Chipta sotib olmayman.\n\n/search – qidirish yoki obuna\n/subscriptions – obunalarim\n/cancel – bekor qilish",
+        "Chipta sotib olmayman.\n\n/search – qidirish yoki obuna\n/subscriptions – obunalarim\n/cancel – bekor qilish\n\n" +
+        "Bot Telegram'dagi ismingiz, username va chat ID'ingizni saqlaydi. Telefon raqamingiz so'ralmaydi.",
         [NewSearch, MySubscriptions]);
 
     private static readonly BotReply Stale = new("Bu tugma eskirgan. Qidiruvni qaytadan boshlang.", [NewSearch]);
+
+    private static readonly BotReply Banned = new("Botdan foydalanishingiz cheklangan.");
 
     public static string CancelSubscription(long id) => $"sub:{id}";
 
@@ -49,10 +54,17 @@ public sealed class BotDialog(
             await messenger.AnswerButtonAsync(pressed.CallbackId, cancellationToken);
         }
 
-        var state = await store.LoadAsync(input.TelegramUserId, input.ChatId, cancellationToken);
-        var reply = input.Button is { } button
-            ? await OnButtonAsync(state, button.Data, cancellationToken)
-            : await OnTextAsync(state, input.Text.Trim(), cancellationToken);
+        var state = await store.LoadAsync(input, cancellationToken);
+        if (state.User.IsBanned && !admin.IsAdmin(input.TelegramUserId))
+        {
+            await messenger.SendAsync(input.ChatId, Banned, cancellationToken);
+            return;
+        }
+
+        var reply = await admin.TryHandleAsync(state, input, cancellationToken)
+            ?? (input.Button is { } button
+                ? await OnButtonAsync(state, button.Data, cancellationToken)
+                : await OnTextAsync(state, input, cancellationToken));
 
         // Notifications stay in the chat; every other screen is replaced in place.
         if (input.Button is { MessageId: { } messageId } && !input.Button.Data.StartsWith("sub:", StringComparison.Ordinal))
@@ -65,8 +77,10 @@ public sealed class BotDialog(
         }
     }
 
-    private async Task<BotReply> OnTextAsync(DialogState state, string text, CancellationToken cancellationToken)
+    private async Task<BotReply> OnTextAsync(DialogState state, BotInput input, CancellationToken cancellationToken)
     {
+        var text = input.Text.Trim();
+
         // In menus Telegram may send "/search@bot_name".
         switch (text.Split(' ', '@')[0])
         {
@@ -76,6 +90,8 @@ public sealed class BotDialog(
                 return Welcome;
             case "/search":
                 return await GoToAsync(state, DialogStep.Transport, SearchDraft.Empty, cancellationToken);
+            case "/id":
+                return new BotReply($"Chat ID'ingiz: {input.ChatId}");
             case "/subscriptions":
                 return await SubscriptionListAsync(state.UserId, cancellationToken);
             case "/cancel":

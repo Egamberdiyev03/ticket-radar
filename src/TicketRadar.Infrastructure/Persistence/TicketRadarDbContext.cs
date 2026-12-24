@@ -11,10 +11,18 @@ public class TicketRadarDbContext(DbContextOptions<TicketRadarDbContext> options
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DialogState> DialogStates => Set<DialogState>();
+    public DbSet<Broadcast> Broadcasts => Set<Broadcast>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<BotUser>(user => user.HasIndex(u => u.TelegramUserId).IsUnique());
+        modelBuilder.Entity<BotUser>(user =>
+        {
+            user.HasIndex(u => u.TelegramUserId).IsUnique();
+            user.Property(u => u.Name).HasMaxLength(160);
+            user.Property(u => u.Username).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<Broadcast>(broadcast => broadcast.Property(b => b.Text).HasMaxLength(4096));
 
         modelBuilder.Entity<Subscription>(subscription =>
         {

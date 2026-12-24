@@ -9,4 +9,7 @@ public sealed class TelegramOptions
     [Required(ErrorMessage =
         "Telegram:BotToken is not set. Use user-secrets or the Telegram__BotToken environment variable.")]
     public string BotToken { get; set; } = "";
+
+    /// <summary>Whoever owns this private chat may use /admin. Without it nobody can.</summary>
+    public long? AdminChatId { get; set; }
 }

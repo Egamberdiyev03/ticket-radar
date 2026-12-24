@@ -19,9 +19,12 @@ public static class BotServices
         services.AddSingleton<IBotMessenger, TelegramMessenger>();
         services.AddSingleton<IOfferNotifier, OfferNotifier>();
         services.AddSingleton<DialogStore>();
+        services.AddSingleton<AdminPanel>();
         services.AddSingleton<BotDialog>();
+        services.AddSingleton<BroadcastSender>();
         services.AddHostedService<BotWorker>();
         services.AddHostedService<CheckWorker>();
+        services.AddHostedService<BroadcastWorker>();
         return services;
     }
 }

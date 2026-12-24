@@ -12,6 +12,9 @@ public enum DialogStep
     Filters,
     TimeInput,
     PriceInput,
+
+    /// <summary>The admin is typing a message for all users.</summary>
+    BroadcastInput,
 }
 
 public class DialogState
