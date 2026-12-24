@@ -87,6 +87,47 @@ public class BotDialogTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Every_step_goes_back_to_the_one_before_it()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        var dialog = Dialog(db);
+        await ReachFilters(dialog);
+        foreach (var data in new[] { "f:time", "f:class", "f:price", "go:search" })
+        {
+            await Press(dialog, data);
+            Assert.Contains("Filtrlar ixtiyoriy", (await Press(dialog, "f:back")).Text);
+        }
+
+        Assert.Contains("Sanani tanlang", (await Press(dialog, "back:Filters")).Text);
+        Assert.Contains("eskirgan", (await Force(dialog, "back:Filters")).Text); // a double tap
+        Assert.Contains("Toshkent → qayerga?", (await Force(dialog, "back:Date")).Text);
+        Assert.Contains("Qayerdan?", (await Press(dialog, "back:To")).Text);
+        Assert.Contains("Transport turini", (await Press(dialog, "back:From")).Text);
+        Assert.Contains("Salom!", (await Press(dialog, "menu:home")).Text);
+        await Say(dialog, "/subscriptions");
+        Assert.Contains("Salom!", (await Press(dialog, "menu:home")).Text);
+    }
+
+    [Fact]
+    public async Task Going_back_to_another_transport_drops_the_old_filters()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        var fakes = Options.Create(new FakeProviderOptions());
+        var dialog = Dialog(db, new FakeTrainProvider(fakes, _time), new FakeBusProvider(fakes, _time));
+        await ReachFilters(dialog);
+        await Press(dialog, "f:class");
+        Assert.Contains("Kupe", (await Press(dialog, "class:Kupe")).Text);
+
+        foreach (var data in new[] { "back:Filters", "back:Date", "back:To", "back:From", "transport:Bus", "from:1726" })
+        {
+            await Press(dialog, data);
+        }
+
+        await Force(dialog, "to:1710220866");
+        Assert.DoesNotContain("Kupe", (await Press(dialog, "date:2027-01-10")).Text);
+    }
+
+    [Fact]
     public async Task Half_finished_search_survives_a_restart()
     {
         await using var db = await postgres.CreateDatabaseAsync();
