@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using TicketRadar.Core.Entities;
 using TicketRadar.Core.Providers;
 using TicketRadar.Infrastructure.Providers.Avtoticket;
+using TicketRadar.Infrastructure.Providers.Web;
 
 namespace TicketRadar.UnitTests;
 
@@ -79,10 +80,10 @@ public class AvtoticketProviderTests
     [Fact]
     public async Task Refusal_pauses_visits_for_as_long_as_the_site_asks()
     {
-        _site.Respond = () => throw new AvtoticketRefusedException("no", TimeSpan.FromSeconds(90));
-        await Assert.ThrowsAsync<AvtoticketRefusedException>(() => _provider.SearchAsync(Query, Ct));
+        _site.Respond = () => throw new SiteRefusedException("no", TimeSpan.FromSeconds(90));
+        await Assert.ThrowsAsync<SiteRefusedException>(() => _provider.SearchAsync(Query, Ct));
         _time.Advance(TimeSpan.FromSeconds(89));
-        await Assert.ThrowsAsync<AvtoticketRefusedException>(() => _provider.SearchAsync(Query, Ct));
+        await Assert.ThrowsAsync<SiteRefusedException>(() => _provider.SearchAsync(Query, Ct));
         Assert.Single(_site.Requests);
 
         _site.Respond = null;
@@ -93,13 +94,13 @@ public class AvtoticketProviderTests
     [Fact]
     public async Task Repeated_refusals_are_visited_less_and_less_up_to_an_hour_apart()
     {
-        _site.Respond = () => throw new AvtoticketRefusedException("no");
+        _site.Respond = () => throw new SiteRefusedException("no");
         foreach (var minutes in new[] { 1, 2, 4, 8, 16, 32, 60, 60 })
         {
             var before = _site.Requests.Count;
-            await Assert.ThrowsAsync<AvtoticketRefusedException>(() => _provider.SearchAsync(Query, Ct));
+            await Assert.ThrowsAsync<SiteRefusedException>(() => _provider.SearchAsync(Query, Ct));
             _time.Advance(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
-            await Assert.ThrowsAsync<AvtoticketRefusedException>(() => _provider.SearchAsync(Query, Ct));
+            await Assert.ThrowsAsync<SiteRefusedException>(() => _provider.SearchAsync(Query, Ct));
             Assert.Equal(before + 1, _site.Requests.Count);
             _time.Advance(TimeSpan.FromSeconds(1));
         }

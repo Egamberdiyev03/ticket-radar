@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -6,17 +5,14 @@ using Microsoft.Extensions.Options;
 using TicketRadar.Core.Entities;
 using TicketRadar.Core.Providers;
 using TicketRadar.Core.Search;
+using TicketRadar.Infrastructure.Providers.Web;
 
 namespace TicketRadar.Infrastructure.Providers.Avtoticket;
 
 /// <summary>Bus tickets from avtoticket.uz, as its own trip page shows them.</summary>
 public sealed class AvtoticketProvider(IAvtoticketSite site, IOptions<AvtoticketOptions> options, TimeProvider timeProvider)
-    : ITicketProvider
+    : WebsiteProvider(options.Value.CacheDuration, options.Value.RequestSpacing, timeProvider)
 {
-    private static readonly TimeSpan FirstPause = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LongestPause = TimeSpan.FromHours(1);
-    private static readonly TimeSpan TashkentOffset = TimeSpan.FromHours(5);
-
     /// <summary>Both occur on one page: the carriers' systems differ.</summary>
     private static readonly string[] TimeFormats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm"];
 
@@ -26,111 +22,18 @@ public sealed class AvtoticketProvider(IAvtoticketSite site, IOptions<Avtoticket
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
-    private readonly ConcurrentDictionary<TicketQuery, (DateTimeOffset ExpiresAt, IReadOnlyList<TicketOffer> Offers)> _cache = [];
-    private readonly ConcurrentDictionary<TicketQuery, DateTimeOffset> _unreadableUntil = [];
-    private readonly SemaphoreSlim _gate = new(1);
-    private DateTimeOffset _nextRequestAt;
-    private DateTimeOffset _pausedUntil;
-    private int _refusals;
+    public override string Name => "avtoticket";
+    public override TransportType Transport => TransportType.Bus;
+    protected override string Site => "avtoticket.uz";
 
-    public string Name => "avtoticket";
-    public TransportType Transport => TransportType.Bus;
+    public override bool Serves(string cityCode) => BusStops.All.Any(s => s.Code == cityCode);
 
-    public bool Serves(string cityCode) => BusStops.All.Any(s => s.Code == cityCode);
+    protected override Task<string> LoadAsync(TicketQuery query, CancellationToken cancellationToken) =>
+        site.LoadTripsAsync(query, cancellationToken);
 
-    public async Task<IReadOnlyList<TicketOffer>> SearchAsync(TicketQuery query, CancellationToken cancellationToken)
+    protected override IReadOnlyList<TicketOffer> Parse(string body, TicketQuery query)
     {
-        if (FromCache(query) is { } cached)
-        {
-            return cached;
-        }
-
-        if (_unreadableUntil.TryGetValue(query, out var until))
-        {
-            if (until > timeProvider.GetUtcNow())
-            {
-                throw new InvalidDataException($"avtoticket.uz sent an unreadable answer; next visit after {until:u}.");
-            }
-
-            _unreadableUntil.TryRemove(query, out _);
-        }
-
-        await WaitForTurnAsync(cancellationToken);
-        if (FromCache(query) is { } justLoaded)
-        {
-            return justLoaded;
-        }
-
-        var offers = await LoadAsync(query, cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        foreach (var expired in _cache.Where(e => e.Value.ExpiresAt <= now))
-        {
-            _cache.TryRemove(expired);
-        }
-
-        _cache[query] = (now + options.Value.CacheDuration, offers);
-        return offers;
-    }
-
-    private IReadOnlyList<TicketOffer>? FromCache(TicketQuery query) =>
-        _cache.TryGetValue(query, out var entry) && entry.ExpiresAt > timeProvider.GetUtcNow() ? entry.Offers : null;
-
-    private async Task WaitForTurnAsync(CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            var now = timeProvider.GetUtcNow();
-            if (now < _pausedUntil)
-            {
-                throw new AvtoticketRefusedException($"avtoticket.uz is paused until {_pausedUntil:u} after a refusal.");
-            }
-
-            if (_nextRequestAt > now)
-            {
-                await Task.Delay(_nextRequestAt - now, timeProvider, cancellationToken);
-            }
-
-            _nextRequestAt = timeProvider.GetUtcNow() + options.Value.RequestSpacing;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    private async Task<IReadOnlyList<TicketOffer>> LoadAsync(TicketQuery query, CancellationToken cancellationToken)
-    {
-        string body;
-        try
-        {
-            body = await site.LoadTripsAsync(query, cancellationToken);
-            _refusals = 0;
-        }
-        catch (AvtoticketRefusedException refusal)
-        {
-            // Do not keep knocking when the site refuses: honour its wait time, or wait longer after each refusal.
-            var pause = refusal.RetryAfter ?? FirstPause * Math.Pow(2, Math.Min(_refusals, 10));
-            _refusals++;
-            _pausedUntil = timeProvider.GetUtcNow() + (pause < LongestPause ? pause : LongestPause);
-            throw;
-        }
-
-        try
-        {
-            return Parse(body, query.Date);
-        }
-        catch (Exception exception) when (exception is JsonException or FormatException or InvalidDataException)
-        {
-            // Loading the same page again at once would not make it readable.
-            _unreadableUntil[query] = timeProvider.GetUtcNow() + options.Value.CacheDuration;
-            throw new InvalidDataException($"avtoticket.uz sent trips the bot cannot read: {exception.Message}", exception);
-        }
-    }
-
-    private static List<TicketOffer> Parse(string body, DateOnly travelDate)
-    {
-        var date = travelDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var date = query.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var trips = JsonSerializer.Deserialize<TripsResponse>(body, Json);
         var day = trips is { Success: true } ? trips.Data?.FirstOrDefault(d => d.Name == date) : null;
 
@@ -142,9 +45,9 @@ public sealed class AvtoticketProvider(IAvtoticketSite site, IOptions<Avtoticket
 
     private static TicketOffer ToOffer(Trip trip)
     {
-        var departure = ParseLocal(trip.DepartureAt);
+        var departure = ParseTashkentTime(trip.DepartureAt, TimeFormats);
         // The site often repeats the departure as the arrival, which means it is unknown.
-        var arrival = trip.ArriveAt is null ? (DateTimeOffset?)null : ParseLocal(trip.ArriveAt);
+        var arrival = trip.ArriveAt is null ? (DateTimeOffset?)null : ParseTashkentTime(trip.ArriveAt, TimeFormats);
         return new TicketOffer(
             // The site merges several carriers' systems, and each numbers its trips separately.
             string.Create(CultureInfo.InvariantCulture, $"{trip.ApiId}-{trip.Id}"),
@@ -156,9 +59,6 @@ public sealed class AvtoticketProvider(IAvtoticketSite site, IOptions<Avtoticket
             trip.Price,
             Math.Max(0, trip.Seats - trip.SoldSeats));
     }
-
-    private static DateTimeOffset ParseLocal(string text) =>
-        new(DateTime.ParseExact(text, TimeFormats, CultureInfo.InvariantCulture), TashkentOffset);
 
     // Required members make a changed response format an error instead of "no seats".
     private sealed record TripsResponse(bool Success, List<Day>? Data);

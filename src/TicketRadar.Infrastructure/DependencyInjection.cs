@@ -7,6 +7,8 @@ using TicketRadar.Infrastructure.Checking;
 using TicketRadar.Infrastructure.Persistence;
 using TicketRadar.Infrastructure.Providers.Avtoticket;
 using TicketRadar.Infrastructure.Providers.Fake;
+using TicketRadar.Infrastructure.Providers.Railway;
+using TicketRadar.Infrastructure.Providers.Web;
 using TicketRadar.Infrastructure.Subscriptions;
 
 namespace TicketRadar.Infrastructure;
@@ -38,16 +40,32 @@ public static class DependencyInjection
         var fakes = configuration.GetValue($"{FakeProviderOptions.Section}:{nameof(FakeProviderOptions.Enabled)}", true);
         if (fakes)
         {
-            services.AddSingleton<ITicketProvider, FakeTrainProvider>();
             services.AddSingleton<ITicketProvider, FakeFlightProvider>();
         }
 
+        services.AddSingleton<SharedBrowser>();
+        services.AddTrainProvider(configuration, fakes);
         services.AddBusProvider(configuration, fakes);
 
         return services;
     }
 
     /// <summary>The real source needs a browser on this machine; without it the bot runs on invented trips.</summary>
+    private static void AddTrainProvider(this IServiceCollection services, IConfiguration configuration, bool fakes)
+    {
+        services.AddValidatedOptions<RailwayOptions>(configuration, RailwayOptions.Section);
+        if (configuration.GetValue<bool>($"{RailwayOptions.Section}:{nameof(RailwayOptions.Enabled)}"))
+        {
+            services.AddSingleton<IRailwaySite, RailwayBrowser>();
+            services.AddSingleton<ITicketProvider, RailwayProvider>();
+        }
+        else if (fakes)
+        {
+            services.AddSingleton<ITicketProvider, FakeTrainProvider>();
+        }
+    }
+
+    /// <summary>Works like the train source.</summary>
     private static void AddBusProvider(this IServiceCollection services, IConfiguration configuration, bool fakes)
     {
         services.AddValidatedOptions<AvtoticketOptions>(configuration, AvtoticketOptions.Section);

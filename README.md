@@ -2,7 +2,7 @@
 
 Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foydalanuvchi yo'nalish va sanani tanlaydi, bot davriy tekshiradi va mos joy chiqsa xabar yuboradi. Bot chipta sotib olmaydi.
 
-> Avtobus avtoticket.uz saytidan haqiqiy ma'lumot bilan ishlaydi. Temir yo'l va avia uchun hali manba ulanmagan: lokal ishga tushirishda ular **Fake provider** bilan ishlaydi (reyslar o'ylab topilgan, `TEST` belgisi bilan chiqadi), serverda esa ko'rsatilmaydi.
+> Serverda avtobus avtoticket.uz, temir yo'l eticket.uzrailpass.uz saytidan haqiqiy ma'lumot bilan ishlaydi. Avia uchun hali manba ulanmagan: u lokal ishga tushirishda **Fake provider** bilan ishlaydi (reyslar o'ylab topilgan, `TEST` belgisi bilan chiqadi), serverda esa ko'rsatilmaydi.
 
 ## Serverga o'rnatish
 
@@ -100,6 +100,18 @@ pwsh src/TicketRadar.Worker/bin/Debug/net10.0/playwright.ps1 install chromium
 dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Enabled" "true"
 ```
 
+## Temir yo'l: eticket.uzrailpass.uz
+
+eticket.railway.uz endi shu manzilga yo'naltiradi. Bot saytdagi qidiruv formasini oddiy foydalanuvchidek to'ldiradi va sahifa o'zi olgan poyezdlar ro'yxatini o'qiydi. Avtobus bilan bitta brauzerdan foydalanadi, rad etilganda kutish va obunachiga xabar berish qoidalari ham o'sha.
+
+- Sayt ketma-ket ko'p qidirganni vaqtincha to'sadi, chegarasini aytmaydi. Shuning uchun qidiruvlar orasida 10 soniya, bitta yo'nalish uchun kamida 3 daqiqa kutiladi.
+- Saytning oferta va maxfiylik sahifalarida avtomatik so'rovni taqiqlovchi band topilmadi (2026-12-24), lekin alohida ruxsat ham olinmagan.
+- Sayt formasida tugmasi bor 16 ta stansiya qo'llanadi: `src/TicketRadar.Infrastructure/Providers/Railway/RailwayStation.cs`.
+- 751–788 poyezdlarda (Afrosiyob, Jaloliddin Manguberdi) klass Ekonom, Biznes yoki VIP, qolganlarida vagon turi. Bir turda bir necha narx bo'lsa, sayt kabi eng arzoni ko'rsatiladi.
+- Faqat kassada sotiladigan poyezdlar haqida xabar berilmaydi.
+
+Lokal yoqish: brauzer yuqoridagidek o'rnatiladi, so'ng `Railway:Enabled` `true` qilinadi.
+
 ## Buyruqlar
 
 | Buyruq | Vazifasi |
@@ -122,6 +134,9 @@ dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Enabled" "t
 | `Avtoticket:Enabled` | `false` | Avtobusni haqiqiy saytdan olish |
 | `Avtoticket:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi |
 | `Avtoticket:RequestSpacing` | `00:00:05` | Sahifani ketma-ket ochishlar orasidagi tanaffus |
+| `Railway:Enabled` | `false` | Temir yo'lni haqiqiy saytdan olish |
+| `Railway:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi (kamida 3 daqiqa) |
+| `Railway:RequestSpacing` | `00:00:10` | Ketma-ket qidiruvlar orasidagi tanaffus |
 | `FakeProviders:Enabled` | `true` | Fake manbalarni ko'rsatish |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 
