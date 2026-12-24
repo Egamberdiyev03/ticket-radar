@@ -2,7 +2,7 @@
 
 Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foydalanuvchi yo'nalish va sanani tanlaydi, bot davriy tekshiradi va mos joy chiqsa xabar yuboradi. Bot chipta sotib olmaydi.
 
-> Serverda avtobus avtoticket.uz, temir yo'l eticket.uzrailpass.uz saytidan haqiqiy ma'lumot bilan ishlaydi. Avia uchun hali manba ulanmagan: u lokal ishga tushirishda **Fake provider** bilan ishlaydi (reyslar o'ylab topilgan, `TEST` belgisi bilan chiqadi), serverda esa ko'rsatilmaydi.
+> Serverda avtobus avtoticket.uz, temir yo'l eticket.uzrailpass.uz saytidan haqiqiy ma'lumot bilan ishlaydi. Avia Aviasales'ning narx API'sidan olinadi va token talab qiladi. Tokensiz avia serverda ko'rsatilmaydi, lokal ishga tushirishda esa **Fake provider** bilan ishlaydi (reyslar o'ylab topilgan, `TEST` belgisi bilan chiqadi).
 
 ## Serverga o'rnatish
 
@@ -134,6 +134,24 @@ eticket.railway.uz endi shu manzilga yo'naltiradi. Bot saytdagi qidiruv formasin
 
 Lokal yoqish: brauzer yuqoridagidek o'rnatiladi, so'ng `Railway:Enabled` `true` qilinadi.
 
+## Avia: Aviasales Data API
+
+Bot Travelpayouts'ning rasmiy [Aviasales Data API](https://support.travelpayouts.com/hc/en-us/articles/203956163)'sidan foydalanadi. Bu jonli qidiruv emas: API boshqa foydalanuvchilar oxirgi 48 soatda topgan eng arzon narxni beradi.
+
+- Joy bor-yo'qligi noma'lum, shuning uchun bot "Joy topildi" emas, "Narx topildi" deb yozadi va saytda tekshirishni so'raydi.
+- API hujjatiga ko'ra bir kunga odatda bitta, eng arzon chipta keladi. Vaqt filtri shu chiptaga qo'llanadi, qimmatroq reyslar ko'rinmasligi mumkin.
+- Kam qidiriladigan yo'nalishlarda narx umuman bo'lmasligi mumkin. Klass API'da ko'rsatilmaydi.
+- Bitta yo'nalish 10 daqiqada bir marta so'raladi.
+
+Yoqish:
+
+1. [Travelpayouts](https://www.travelpayouts.com/)'da ro'yxatdan o'ting va profilingizdagi **API token** bo'limidan tokenni oling.
+2. Serverda `.env` fayliga `AVIASALES_TOKEN=...` qatorini qo'shing va `docker compose --env-file .env --env-file .env.deploy -f compose.server.yaml up -d` ni bajaring (`.env.deploy` avtomatik yangilashdan keyin paydo bo'ladi, u bo'lmasa shu qismini tashlab keting).
+
+Lokal: `dotnet user-secrets --project src/TicketRadar.Worker set "Aviasales:Token" "TOKEN"`.
+
+Tokenni hech kimga yubormang va git'ga qo'shmang.
+
 ## Buyruqlar
 
 | Buyruq | Vazifasi |
@@ -159,6 +177,9 @@ Lokal yoqish: brauzer yuqoridagidek o'rnatiladi, so'ng `Railway:Enabled` `true` 
 | `Railway:Enabled` | `false` | Temir yo'lni haqiqiy saytdan olish |
 | `Railway:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi (kamida 3 daqiqa) |
 | `Railway:RequestSpacing` | `00:00:10` | Ketma-ket qidiruvlar orasidagi tanaffus |
+| `Aviasales:Token` | bo'sh | Travelpayouts API tokeni. Bo'sh bo'lsa, haqiqiy avia o'chiq |
+| `Aviasales:CacheDuration` | `00:10:00` | Bitta yo'nalish API'dan qancha vaqtda qayta so'raladi |
+| `Aviasales:RequestSpacing` | `00:00:01` | Ketma-ket so'rovlar orasidagi tanaffus |
 | `FakeProviders:Enabled` | `true` | Fake manbalarni ko'rsatish |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 

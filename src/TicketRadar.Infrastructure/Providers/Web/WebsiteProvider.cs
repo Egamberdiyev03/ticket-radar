@@ -7,7 +7,7 @@ using TicketRadar.Core.Providers;
 namespace TicketRadar.Infrastructure.Providers.Web;
 
 /// <summary>
-/// A source read from a website's own pages. Polling may run far more often than a site should be
+/// A source read from a website's own pages or its public API. Polling may run far more often than a site should be
 /// visited, so answers are reused, visits are spaced out, and a refusal pauses them.
 /// </summary>
 /// <param name="cacheDuration">How long an answer is reused.</param>
@@ -94,7 +94,7 @@ public abstract class WebsiteProvider(TimeSpan cacheDuration, TimeSpan requestSp
         }
     }
 
-    /// <summary>Visits the site and returns the JSON its page received.</summary>
+    /// <summary>Asks the site and returns the JSON it answered with.</summary>
     /// <exception cref="SiteRefusedException">The site turned the visit away or asked for a check.</exception>
     protected abstract Task<string> LoadAsync(TicketQuery query, CancellationToken cancellationToken);
 

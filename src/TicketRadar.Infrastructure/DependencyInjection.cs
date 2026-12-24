@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketRadar.Core.Providers;
 using TicketRadar.Infrastructure.Checking;
 using TicketRadar.Infrastructure.Persistence;
+using TicketRadar.Infrastructure.Providers.Aviasales;
 using TicketRadar.Infrastructure.Providers.Avtoticket;
 using TicketRadar.Infrastructure.Providers.Fake;
 using TicketRadar.Infrastructure.Providers.Railway;
@@ -38,16 +39,27 @@ public static class DependencyInjection
         // Ticket sources: one line each. Replace the fakes here once real providers exist.
         services.AddValidatedOptions<FakeProviderOptions>(configuration, FakeProviderOptions.Section);
         var fakes = configuration.GetValue($"{FakeProviderOptions.Section}:{nameof(FakeProviderOptions.Enabled)}", true);
-        if (fakes)
-        {
-            services.AddSingleton<ITicketProvider, FakeFlightProvider>();
-        }
-
+        services.AddFlightProvider(configuration, fakes);
         services.AddSingleton<SharedBrowser>();
         services.AddTrainProvider(configuration, fakes);
         services.AddBusProvider(configuration, fakes);
 
         return services;
+    }
+
+    /// <summary>The real source needs a token; without it flights are invented, or not offered at all.</summary>
+    private static void AddFlightProvider(this IServiceCollection services, IConfiguration configuration, bool fakes)
+    {
+        services.AddValidatedOptions<AviasalesOptions>(configuration, AviasalesOptions.Section);
+        if (!string.IsNullOrWhiteSpace(configuration[$"{AviasalesOptions.Section}:{nameof(AviasalesOptions.Token)}"]))
+        {
+            services.AddSingleton<IAviasalesApi, AviasalesApi>();
+            services.AddSingleton<ITicketProvider, AviasalesProvider>();
+        }
+        else if (fakes)
+        {
+            services.AddSingleton<ITicketProvider, FakeFlightProvider>();
+        }
     }
 
     /// <summary>The real source needs a browser on this machine; without it the bot runs on invented trips.</summary>
