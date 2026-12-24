@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ticket Radar</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { width: 320px; margin: 0; padding: 14px; font: 14px/1.4 system-ui, sans-serif; }
+      h1 { font-size: 16px; margin: 0 0 10px; }
+      label { display: block; margin: 8px 0; }
+      input { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
+      button { padding: 7px 10px; font: inherit; cursor: pointer; }
+      #start { width: 100%; font-weight: 600; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; }
+      .watch { border-top: 1px solid #8886; padding: 8px 0; }
+      .watch p { margin: 2px 0 6px; }
+      .muted { opacity: 0.7; font-size: 12px; }
+      details { border-top: 1px solid #8886; margin-top: 10px; padding-top: 10px; }
+      #message:not(:empty) { margin: 10px 0 0; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1>Ticket Radar</h1>
+    <button id="start" type="button" disabled>Shu sahifani kuzatish</button>
+    <p id="hint" class="muted"></p>
+    <div id="watches"></div>
+    <details id="settings">
+      <summary>Telegram sozlamalari</summary>
+      <form id="form">
+        <label>Bot tokeni <input id="token" type="password" autocomplete="off" required /></label>
+        <label>Chat ID <input id="chatId" autocomplete="off" inputmode="numeric" /></label>
+        <label>Kamida nechta joy <input id="minSeats" type="number" min="1" max="50" required /></label>
+        <div class="row">
+          <button type="submit">Saqlash</button>
+          <button id="find" type="button">Chat ID topish</button>
+          <button id="test" type="button">Sinov xabari</button>
+        </div>
+      </form>
+    </details>
+    <p id="message" role="status"></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
