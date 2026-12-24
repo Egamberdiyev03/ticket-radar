@@ -163,8 +163,8 @@ public sealed class BotDialog(
 
     private DateOnly Today => LocalClock.Today(timeProvider);
 
-    private static bool IsServed(string cityCode, SearchDraft draft) =>
-        draft.Transport is { } transport && Catalog.CitiesFor(transport).Any(c => c.Code == cityCode);
+    private bool IsServed(string cityCode, SearchDraft draft) =>
+        draft.Transport is { } transport && search.CitiesFor(transport).Any(c => c.Code == cityCode);
 
     private async Task<BotReply> GoToAsync(
         DialogState state, DialogStep step, SearchDraft draft, CancellationToken cancellationToken)
@@ -273,7 +273,7 @@ public sealed class BotDialog(
                 .Chunk(3)]),
         DialogStep.Filters when draft.TryGetQuery(out var query) => new BotReply(
             $"{Texts.Route(query)}\nFiltr: {Texts.Filters(draft.ToFilter())}\n\nFiltrlar ixtiyoriy.",
-            [new Button("🕐 Vaqt", "f:time"), new Button("💺 Klass", "f:class"), new Button("💰 Narx", "f:price")],
+            FilterButtons(query.Transport),
             [new Button("🔍 Hozir qidirish", "go:search")],
             [Subscribe]),
         DialogStep.TimeInput => new BotReply(
@@ -287,13 +287,20 @@ public sealed class BotDialog(
         _ => Welcome,
     };
 
+    private static Button[] FilterButtons(TransportType transport) =>
+    [
+        new("🕐 Vaqt", "f:time"),
+        .. Catalog.FareClassesFor(transport).Count > 1 ? [new Button("💺 Klass", "f:class")] : Array.Empty<Button>(),
+        new("💰 Narx", "f:price"),
+    ];
+
     private static BotReply FareClassScreen(SearchDraft draft) => new(
         "Klassni tanlang:",
         [.. Catalog.FareClassesFor(draft.Transport!.Value).Select(c => new[] { new Button(c, $"class:{c}") }),
             [new Button("Farqi yo'q", $"class:{Any}"), BackToFilters]]);
 
-    private static Button[][] CityButtons(string kind, SearchDraft draft) =>
-        [.. Catalog.CitiesFor(draft.Transport!.Value)
+    private Button[][] CityButtons(string kind, SearchDraft draft) =>
+        [.. search.CitiesFor(draft.Transport!.Value)
             .Where(c => c.Code != draft.FromCode)
             .Select(c => new Button(c.Name, $"{kind}:{c.Code}"))
             .Chunk(3)];

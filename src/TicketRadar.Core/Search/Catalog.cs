@@ -9,6 +9,9 @@ public sealed record City(string Code, string Name, string TimeZoneId, IReadOnly
 /// </summary>
 public static class Catalog
 {
+    /// <summary>Bus sources do not divide seats into classes.</summary>
+    public const string StandardBusClass = "Standart";
+
     private const string Tashkent = "Asia/Tashkent";
     private static readonly TransportType[] All = [TransportType.Train, TransportType.Flight, TransportType.Bus];
     private static readonly TransportType[] Land = [TransportType.Train, TransportType.Bus];
@@ -28,6 +31,7 @@ public static class Catalog
         new("FEG", "Farg'ona", Tashkent, All),
         new("NVI", "Navoiy", Tashkent, All),
         new("JIZ", "Jizzax", Tashkent, Land),
+        new("CHM", "Chim", Tashkent, [TransportType.Bus]),
         new("MOW", "Moskva", "Europe/Moscow", Air),
         new("IST", "Istanbul", "Europe/Istanbul", Air),
         new("DXB", "Dubay", "Asia/Dubai", Air),
@@ -44,7 +48,7 @@ public static class Catalog
     {
         TransportType.Train => ["Platskart", "Kupe", "SV"],
         TransportType.Flight => ["Ekonom", "Biznes"],
-        TransportType.Bus => ["Standart", "Komfort"],
+        TransportType.Bus => [StandardBusClass],
         _ => [],
     };
 }

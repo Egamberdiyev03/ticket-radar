@@ -61,7 +61,7 @@ public sealed class SubscriptionChecker(
         IEnumerable<TicketQuery> queries, CancellationToken cancellationToken)
     {
         var results = queries.ToDictionary(q => q, _ => new ConcurrentBag<ProviderResult>());
-        var requests = results.Keys.SelectMany(q => searchService.ProvidersFor(q.Transport), (q, p) => (Query: q, Provider: p));
+        var requests = results.Keys.SelectMany(searchService.ProvidersFor, (q, p) => (Query: q, Provider: p));
         var parallel = new ParallelOptions
         {
             MaxDegreeOfParallelism = options.Value.MaxParallelRequests,

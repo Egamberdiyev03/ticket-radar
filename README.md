@@ -2,7 +2,7 @@
 
 Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foydalanuvchi yo'nalish va sanani tanlaydi, bot davriy tekshiradi va mos joy chiqsa xabar yuboradi. Bot chipta sotib olmaydi.
 
-> Hozircha uchala transport ham **Fake provider** bilan ishlaydi: reyslar, narxlar va joylar o'ylab topilgan va botda `TEST` belgisi bilan chiqadi.
+> Temir yo'l va avia hozircha **Fake provider** bilan ishlaydi: reyslar, narxlar va joylar o'ylab topilgan va botda `TEST` belgisi bilan chiqadi. Avtobus esa token berilsa avtoticket.uz'dan, berilmasa Fake provider'dan olinadi.
 
 ## Kerakli dasturlar
 
@@ -45,6 +45,18 @@ export Telegram__BotToken="..."
 export ConnectionStrings__Postgres="..."
 ```
 
+## Avtobus: avtoticket.uz
+
+Haqiqiy avtobus reyslarini yoqish uchun sayt so'rovlaridagi Bearer tokenni yozing (`Bearer` so'zisiz):
+
+```bash
+dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Token" "TOKEN"
+```
+
+- Sayt so'rovlar sonini cheklaydi. Shuning uchun tekshirish har 30 soniyada bo'lsa ham, bitta yo'nalish saytdan ko'pi bilan 3 daqiqada bir marta so'raladi, orada saqlangan javob ishlatiladi.
+- Token muddati tugasa, logda `avtoticket.uz rejected the token` chiqadi. Yangi token yozib, botni qayta ishga tushiring.
+- Faqat `Avtoticket:Stations` da bekat raqami bor shaharlar taklif qilinadi. Hozircha bular Toshkent va Chim.
+
 ## Buyruqlar
 
 | Buyruq | Vazifasi |
@@ -63,6 +75,9 @@ export ConnectionStrings__Postgres="..."
 | `Polling:ProviderTimeout` | `00:00:20` | Bitta so'rov uchun kutish chegarasi |
 | `Polling:MaxParallelRequests` | `4` | Bir vaqtdagi so'rovlar soni |
 | `Subscriptions:MaxPerUser` | `10` | Bir foydalanuvchining faol obunalari (ko'pi bilan 30) |
+| `Avtoticket:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi |
+| `Avtoticket:RequestSpacing` | `00:00:03` | Saytga ketma-ket so'rovlar orasidagi tanaffus |
+| `Avtoticket:Stations` | Toshkent, Chim | Shahar kodi va saytdagi bekat raqami |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 
 Fake xabarlarni tezroq ko'rish uchun `FakeProviders:ChangeInterval` ni ham `00:00:30` qiling.
@@ -99,7 +114,7 @@ Botning bir vaqtda faqat bitta nusxasini ishga tushiring.
 
 1. `ITicketProvider` ni bajaruvchi klass yozing. Xato bo'lsa bo'sh ro'yxat qaytarmang, exception tashlang.
 2. `TicketOffer.OfferKey` reys va klassni bildirsin, narx yoki joy soniga bog'liq bo'lmasin.
-3. Shahar kodlarini (`Catalog`) manbaning o'z kodlariga aylantiring.
+3. Shahar kodlarini (`Catalog`) manbaning o'z kodlariga aylantiring va `Serves` da faqat manba biladigan shaharlarga `true` qaytaring.
 4. Klassni `src/TicketRadar.Infrastructure/DependencyInjection.cs` da ro'yxatdan o'tkazing va kerak bo'lmagan Fake provider qatorini olib tashlang.
 
 Manba kalitlarini ham user-secrets yoki environment variable'da saqlang.

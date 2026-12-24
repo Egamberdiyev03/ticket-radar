@@ -10,6 +10,9 @@ public interface ITicketProvider
 
     TransportType Transport { get; }
 
+    /// <summary>Whether the source knows this city. Users are only offered cities some provider serves.</summary>
+    bool Serves(string cityCode) => true;
+
     /// <summary>
     /// Returns every offer for the query, unfiltered. Throw on failure: an empty list means
     /// "nothing on sale" and would make known offers look sold out.

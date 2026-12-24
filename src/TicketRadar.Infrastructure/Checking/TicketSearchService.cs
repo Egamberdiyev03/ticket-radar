@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TicketRadar.Core.Entities;
 using TicketRadar.Core.Providers;
+using TicketRadar.Core.Search;
 
 namespace TicketRadar.Infrastructure.Checking;
 
@@ -20,11 +21,14 @@ public sealed class TicketSearchService(
 {
     private readonly ITicketProvider[] _providers = [.. providers];
 
-    public IEnumerable<ITicketProvider> ProvidersFor(TransportType transport) =>
-        _providers.Where(p => p.Transport == transport);
+    public IEnumerable<ITicketProvider> ProvidersFor(TicketQuery query) => _providers.Where(
+        p => p.Transport == query.Transport && p.Serves(query.FromCode) && p.Serves(query.ToCode));
+
+    public IReadOnlyList<City> CitiesFor(TransportType transport) =>
+        [.. Catalog.CitiesFor(transport).Where(c => _providers.Any(p => p.Transport == transport && p.Serves(c.Code)))];
 
     public async Task<IReadOnlyList<ProviderResult>> SearchAsync(TicketQuery query, CancellationToken cancellationToken) =>
-        await Task.WhenAll(ProvidersFor(query.Transport).Select(p => SearchAsync(p, query, cancellationToken)));
+        await Task.WhenAll(ProvidersFor(query).Select(p => SearchAsync(p, query, cancellationToken)));
 
     public async Task<ProviderResult> SearchAsync(
         ITicketProvider provider, TicketQuery query, CancellationToken cancellationToken)

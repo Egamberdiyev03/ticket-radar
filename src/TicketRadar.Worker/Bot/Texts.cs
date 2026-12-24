@@ -56,7 +56,7 @@ public static class Texts
         foreach (var offer in offers.Take(MaxOffersShown))
         {
             text.AppendLine($"• {offer.Carrier} {offer.TripNumber}, {offer.FareClass}")
-                .AppendLine($"  {Moment(offer.Departure)} → {Moment(offer.Arrival)}")
+                .AppendLine($"  {Moment(offer.Departure)}{(offer.Arrival is { } arrival ? $" → {Moment(arrival)}" : "")}")
                 .AppendLine($"  {Price(offer.Price)}, {offer.SeatsAvailable} ta joy");
         }
 

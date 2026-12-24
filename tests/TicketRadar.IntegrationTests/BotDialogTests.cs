@@ -6,6 +6,7 @@ using TicketRadar.Core.Entities;
 using TicketRadar.Core.Providers;
 using TicketRadar.Core.Search;
 using TicketRadar.Infrastructure.Checking;
+using TicketRadar.Infrastructure.Providers.Avtoticket;
 using TicketRadar.Infrastructure.Providers.Fake;
 using TicketRadar.Infrastructure.Subscriptions;
 using TicketRadar.Worker.Bot;
@@ -122,6 +123,26 @@ public class BotDialogTests(PostgresFixture postgres)
         Assert.Contains("eskirgan", (await Force(dialog, "from:IST")).Text); // flights only
         await Force(dialog, "from:TAS");
         Assert.Contains("eskirgan", (await Force(dialog, "to:TAS")).Text);
+    }
+
+    [Fact]
+    public async Task Only_cities_the_provider_serves_are_offered()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        var bus = new AvtoticketProvider(
+            new HttpClient(),
+            Options.Create(new AvtoticketOptions { Stations = new() { ["TAS"] = "1", ["CHM"] = "2" } }),
+            _time);
+        var dialog = Dialog(db, bus);
+        await Say(dialog, "/search");
+        var screen = await Press(dialog, "transport:Bus");
+        Assert.Equal(["from:TAS", "from:CHM"], screen.Rows.SelectMany(r => r).Select(b => b.Data));
+        Assert.Contains("eskirgan", (await Force(dialog, "from:SKD")).Text);
+
+        await Force(dialog, "from:TAS");
+        await Force(dialog, "to:CHM");
+        screen = await Force(dialog, "date:2027-01-10");
+        Assert.DoesNotContain(screen.Rows.SelectMany(r => r), b => b.Data == "f:class");
     }
 
     [Fact]
