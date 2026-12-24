@@ -21,6 +21,9 @@ public static class Catalog
     /// <summary>Bus sources do not divide seats into classes.</summary>
     public const string StandardBusClass = "Standart";
 
+    /// <summary>The flight source gives the cheapest price and does not say its class.</summary>
+    public const string CheapestFlightClass = "Eng arzon tarif";
+
     public const string EconomyTrainClass = "Ekonom";
     public const string BusinessTrainClass = "Biznes";
     public const string VipTrainClass = "VIP";
@@ -68,7 +71,7 @@ public static class Catalog
     {
         TransportType.Train =>
             [EconomyTrainClass, BusinessTrainClass, VipTrainClass, "O'rindiqli", OpenSleeperClass, "Kupe", "SV"],
-        TransportType.Flight => ["Ekonom", "Biznes"],
+        TransportType.Flight => [CheapestFlightClass],
         TransportType.Bus => [StandardBusClass],
         _ => [],
     };

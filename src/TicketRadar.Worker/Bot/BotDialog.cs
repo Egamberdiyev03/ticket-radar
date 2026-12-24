@@ -36,7 +36,7 @@ public sealed class BotDialog(
     private static readonly Button BackToFilters = new(BackLabel, "f:back");
 
     private static readonly BotReply Welcome = new(
-        "Salom! Men temir yo'l, avia va avtobus chiptalarini kuzataman va joy chiqsa xabar beraman. " +
+        "Salom! Men temir yo'l, avia va avtobus chiptalarini kuzataman va joy (aviada narx) chiqsa xabar beraman. " +
         "Chipta sotib olmayman.\n\n/search – qidirish yoki obuna\n/subscriptions – obunalarim\n/cancel – bekor qilish\n\n" +
         "Bot Telegram'dagi ismingiz, username va chat ID'ingizni saqlaydi. Telefon raqamingiz so'ralmaydi.",
         [NewSearch, MySubscriptions]);
@@ -259,7 +259,7 @@ public sealed class BotDialog(
         }
         else
         {
-            body = "Mos joy topilmadi. Obuna bo'lsangiz, chiqishi bilan xabar beraman.";
+            body = $"Mos {Texts.Awaited(query.Transport)} topilmadi. Obuna bo'lsangiz, chiqishi bilan xabar beraman.";
         }
 
         var warning = failed > 0 ? "\n\n⚠️ Ayrim manbalar javob bermadi, natija to'liq bo'lmasligi mumkin." : "";
@@ -285,7 +285,7 @@ public sealed class BotDialog(
             default:
                 await store.SaveAsync(state.UserId, DialogStep.Idle, SearchDraft.Empty, cancellationToken);
                 return new BotReply(
-                    $"✅ Obuna yoqildi. Mos joy chiqsa xabar beraman.\n\n{Texts.Route(query)}\nFiltr: {Texts.Filters(state.Draft.ToFilter())}",
+                    $"✅ Obuna yoqildi. Mos {Texts.Awaited(query.Transport)} chiqsa xabar beraman.\n\n{Texts.Route(query)}\nFiltr: {Texts.Filters(state.Draft.ToFilter())}",
                     [NewSearch, MySubscriptions]);
         }
     }

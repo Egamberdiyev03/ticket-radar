@@ -12,6 +12,9 @@ public static class Texts
     /// <summary>Keeps messages readable and well below Telegram's 4096 character limit.</summary>
     private const int MaxOffersShown = 10;
 
+    private const string SeatsUnknown =
+        "ℹ️ Bu narxni Aviasales foydalanuvchilari oxirgi 48 soatda ko'rgan. Joy borligini va hozirgi narxni saytda tekshiring.";
+
     private static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = " " };
 
     public static string Transport(TransportType transport) => transport switch
@@ -21,6 +24,9 @@ public static class Texts
         TransportType.Bus => "🚌 Avtobus",
         _ => transport.ToString(),
     };
+
+    /// <summary>What the bot waits for: the flight source knows prices, not seats.</summary>
+    public static string Awaited(TransportType transport) => transport == TransportType.Flight ? "narx" : "joy";
 
     public static string Date(DateOnly date) => date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
@@ -57,12 +63,21 @@ public static class Texts
         {
             text.AppendLine($"• {offer.Carrier} {offer.TripNumber}, {offer.FareClass}")
                 .AppendLine($"  {Moment(offer.Departure)}{(offer.Arrival is { } arrival ? $" → {Moment(arrival)}" : "")}")
-                .AppendLine($"  {Price(offer.Price)}, {offer.SeatsAvailable} ta joy");
+                .AppendLine($"  {Price(offer.Price)}{(offer.SeatsAvailable is { } seats ? $", {seats} ta joy" : "")}");
+            if (offer.Url is { } url)
+            {
+                text.AppendLine($"  {url}");
+            }
         }
 
         if (offers.Count > MaxOffersShown)
         {
             text.AppendLine($"… va yana {offers.Count - MaxOffersShown} ta");
+        }
+
+        if (offers.Any(o => o.SeatsAvailable is null))
+        {
+            text.AppendLine().AppendLine(SeatsUnknown);
         }
 
         return text.ToString().TrimEnd();

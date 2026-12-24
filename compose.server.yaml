@@ -34,6 +34,8 @@ services:
       ConnectionStrings__Postgres: Host=postgres;Database=ticket_radar;Username=ticket_radar;Password=${POSTGRES_PASSWORD}
       Avtoticket__Enabled: "true"
       Railway__Enabled: "true"
+      # Bo'sh bo'lsa, avia ko'rsatilmaydi.
+      Aviasales__Token: ${AVIASALES_TOKEN:-}
       FakeProviders__Enabled: "false"
     # Brauzer kutilmaganda ko'p xotira olsa ham, qo'shni loyihalarga yetib boradi.
     mem_limit: 1g

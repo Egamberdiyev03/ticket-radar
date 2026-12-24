@@ -57,7 +57,7 @@ public sealed class TicketSearchService(
             Record(provider, s => s with { LastSuccess = now, FailuresInARow = 0 });
             return new ProviderResult(
                 provider.Name,
-                [.. offers.Where(o => o.SeatsAvailable > 0 && o.Departure > now).DistinctBy(o => o.OfferKey)]);
+                [.. offers.Where(o => o.SeatsAvailable is null or > 0 && o.Departure > now).DistinctBy(o => o.OfferKey)]);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {

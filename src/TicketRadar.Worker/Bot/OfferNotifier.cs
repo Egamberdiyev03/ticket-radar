@@ -11,7 +11,7 @@ internal sealed class OfferNotifier(IBotMessenger messenger) : IOfferNotifier
         messenger.SendAsync(
             subscription.User.ChatId,
             new BotReply(
-                $"🔔 Joy topildi!\n{Texts.Route(subscription.ToQuery())}\nFiltr: {Texts.Filters(subscription.ToFilter())}\n\n{Texts.Offers(offers)}",
+                $"🔔 {(offers.All(o => o.SeatsAvailable is null) ? "Narx" : "Joy")} topildi!\n{Texts.Route(subscription.ToQuery())}\nFiltr: {Texts.Filters(subscription.ToFilter())}\n\n{Texts.Offers(offers)}",
                 [new Button("❌ Obunani o'chirish", BotDialog.CancelSubscription(subscription.Id))]),
             cancellationToken);
 
