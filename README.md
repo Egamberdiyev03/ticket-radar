@@ -59,13 +59,13 @@ export ConnectionStrings__Postgres="..."
 
 | Kalit | Standart | Ma'nosi |
 | --- | --- | --- |
-| `Polling:Interval` | `00:05:00` | Tekshirish oralig'i |
+| `Polling:Interval` | `00:00:30` | Tekshirish oralig'i (kamida 10 soniya). Oldingi tekshiruv tugamasa, keyingisi kutadi |
 | `Polling:ProviderTimeout` | `00:00:20` | Bitta so'rov uchun kutish chegarasi |
 | `Polling:MaxParallelRequests` | `4` | Bir vaqtdagi so'rovlar soni |
 | `Subscriptions:MaxPerUser` | `10` | Bir foydalanuvchining faol obunalari (ko'pi bilan 30) |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 
-Xabarlarni tez ko'rish uchun `Polling:Interval` va `FakeProviders:ChangeInterval` ni `00:00:30` qiling.
+Fake xabarlarni tezroq ko'rish uchun `FakeProviders:ChangeInterval` ni ham `00:00:30` qiling.
 
 ## Testlar
 
