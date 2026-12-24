@@ -6,7 +6,24 @@ Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foy
 
 ## Serverga o'rnatish
 
-Docker va Docker Compose bor Ubuntu server kerak. Bot o'z bazasi bilan alohida konteynerlarda ishlaydi va tashqariga port ochmaydi. Xotira chegarasi: bot 1 GB, baza 256 MB.
+Docker, uning Compose va Buildx qo'shimchalari bor Ubuntu server kerak. Tekshirish:
+
+```bash
+docker compose version && docker buildx version
+```
+
+Xato chiqsa (masalan, `unknown shorthand flag: 'f' in -f`), qo'shimchalarni o'rnating:
+
+```bash
+sudo apt update
+if dpkg -s docker-ce >/dev/null 2>&1; then
+  sudo apt install -y docker-compose-plugin docker-buildx-plugin
+else
+  sudo apt install -y docker-compose-v2 docker-buildx
+fi
+```
+
+Bot o'z bazasi bilan alohida konteynerlarda ishlaydi va tashqariga port ochmaydi. Xotira chegarasi: bot 1 GB, baza 256 MB.
 
 ```bash
 git clone https://github.com/Egamberdiyev03/ticket-radar.git
