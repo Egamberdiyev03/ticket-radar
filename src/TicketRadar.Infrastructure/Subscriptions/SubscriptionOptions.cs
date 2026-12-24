@@ -6,6 +6,7 @@ public sealed class SubscriptionOptions
 {
     public const string Section = "Subscriptions";
 
-    [Range(1, 100)]
+    /// <summary>The upper bound keeps the subscription list within one Telegram message.</summary>
+    [Range(1, 30)]
     public int MaxPerUser { get; set; } = 10;
 }

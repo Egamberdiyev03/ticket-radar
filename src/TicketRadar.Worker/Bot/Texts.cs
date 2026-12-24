@@ -1,0 +1,74 @@
+using System.Globalization;
+using System.Text;
+using TicketRadar.Core.Entities;
+using TicketRadar.Core.Providers;
+using TicketRadar.Core.Search;
+
+namespace TicketRadar.Worker.Bot;
+
+/// <summary>Turns domain objects into the Uzbek text users see.</summary>
+public static class Texts
+{
+    /// <summary>Keeps messages readable and well below Telegram's 4096 character limit.</summary>
+    private const int MaxOffersShown = 10;
+
+    private static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = " " };
+
+    public static string Transport(TransportType transport) => transport switch
+    {
+        TransportType.Train => "🚆 Temir yo'l",
+        TransportType.Flight => "✈️ Avia",
+        TransportType.Bus => "🚌 Avtobus",
+        _ => transport.ToString(),
+    };
+
+    public static string Date(DateOnly date) => date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    public static string Price(decimal price) => price.ToString("#,0", Numbers) + " so'm";
+
+    public static string Route(TicketQuery query) =>
+        $"{Transport(query.Transport)}: {Catalog.CityName(query.FromCode)} → {Catalog.CityName(query.ToCode)}, {Date(query.Date)}";
+
+    public static string Filters(OfferFilter filter)
+    {
+        var parts = new List<string>();
+        if (filter.TimeFrom is { } from && filter.TimeTo is { } to)
+        {
+            parts.Add($"{Time(from)}–{Time(to)}");
+        }
+
+        if (filter.FareClass is { } fareClass)
+        {
+            parts.Add(fareClass);
+        }
+
+        if (filter.MaxPrice is { } price)
+        {
+            parts.Add($"{Price(price)} gacha");
+        }
+
+        return parts.Count == 0 ? "filtrsiz" : string.Join(", ", parts);
+    }
+
+    public static string Offers(IReadOnlyList<TicketOffer> offers)
+    {
+        var text = new StringBuilder();
+        foreach (var offer in offers.Take(MaxOffersShown))
+        {
+            text.AppendLine($"• {offer.Carrier} {offer.TripNumber}, {offer.FareClass}")
+                .AppendLine($"  {Moment(offer.Departure)} → {Moment(offer.Arrival)}")
+                .AppendLine($"  {Price(offer.Price)}, {offer.SeatsAvailable} ta joy");
+        }
+
+        if (offers.Count > MaxOffersShown)
+        {
+            text.AppendLine($"… va yana {offers.Count - MaxOffersShown} ta");
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    private static string Time(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Moment(DateTimeOffset moment) => moment.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+}

@@ -55,6 +55,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 
 public sealed class TestDatabase(string connectionString) : IDbContextFactory<TicketRadarDbContext>, IAsyncDisposable
 {
+    public string ConnectionString => connectionString;
+
     public TicketRadarDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<TicketRadarDbContext>().UseNpgsql(connectionString).Options);
 
