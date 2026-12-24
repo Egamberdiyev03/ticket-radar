@@ -30,16 +30,38 @@ git clone https://github.com/Egamberdiyev03/ticket-radar.git
 cd ticket-radar
 cp .env.example .env
 nano .env                 # parol va @BotFather bergan token
-docker compose -f compose.server.yaml up -d --build
+docker compose -f compose.server.yaml up -d
 ```
+
+Image GitHub'da yig'iladi (linux/amd64), serverda hech narsa yig'ilmaydi. `unauthorized` yoki `denied` xatosi chiqsa, image hali yopiq: uni [Packages](https://github.com/Egamberdiyev03?tab=packages) sahifasida public qiling yoki quyidagi avtomatik yangilashni sozlang, unga bu kerak emas.
 
 | Vazifa | Buyruq |
 | --- | --- |
 | Loglarni ko'rish | `docker compose -f compose.server.yaml logs -f bot` |
-| Yangilash | `git pull && docker compose -f compose.server.yaml up -d --build` |
+| Yangilash | `main`'ga merge qiling, qolganini GitHub Actions bajaradi |
 | To'xtatish (obunalar saqlanadi) | `docker compose -f compose.server.yaml down` |
 
 Server qayta yonsa, bot o'zi ishga tushadi.
+
+### Avtomatik yangilash
+
+`.github/workflows/ci.yml` har bir pull request'da build va testlarni bajaradi. `main`'ga merge bo'lganda image'ni yig'ib, serverdagi `deploy/deploy.sh` ni ishga tushiradi. Yangi versiya 30 soniya ichida yiqilsa, oldingisi qaytariladi va workflow xato bilan tugaydi. `.env` va obunalar bazasiga tegilmaydi.
+
+Bir marta sozlash:
+
+1. Serverda kalit yarating. Skript ikkita qiymat chiqaradi:
+
+   ```bash
+   cd ~/ticket-radar
+   git fetch origin main:refs/remotes/origin/main && git checkout --detach origin/main
+   deploy/setup.sh
+   ```
+
+2. Ularni [Secrets](https://github.com/Egamberdiyev03/ticket-radar/settings/secrets/actions) sahifasida `DEPLOY_KNOWN_HOSTS` va `DEPLOY_SSH_KEY` nomi bilan qo'shing.
+3. AWS'da serverning Security Group'ida 22-port GitHub'dan ochiq bo'lsin. GitHub'ning doimiy IP manzili yo'q, shuning uchun manba `0.0.0.0/0` bo'ladi. Oldin serverga parol bilan kirish o'chiqligini tekshiring: `sudo sshd -T | grep passwordauthentication` javobi `no` bo'lsin.
+4. [Actions](https://github.com/Egamberdiyev03/ticket-radar/actions/workflows/ci.yml) sahifasida **Run workflow** ni bosing.
+
+Bu kalit serverda faqat `deploy/deploy.sh` ni ishga tushira oladi. Server IP manzili o'zgarsa (Elastic IP bo'lmasa, EC2'ni to'xtatib yoqqanda o'zgaradi), 1 va 2-qadamni takrorlang.
 
 ## Kerakli dasturlar
 
