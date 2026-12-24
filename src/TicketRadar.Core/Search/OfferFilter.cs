@@ -11,7 +11,7 @@ public sealed record OfferFilter(TimeOnly? TimeFrom, TimeOnly? TimeTo, string? F
         var local = offer.Departure;
         var time = new TimeOnly(local.Hour, local.Minute);
 
-        return offer.SeatsAvailable > 0
+        return offer.SeatsAvailable is null or > 0
             && (TimeFrom is null || time >= TimeFrom)
             && (TimeTo is null || time <= TimeTo)
             && (FareClass is null || string.Equals(FareClass, offer.FareClass, StringComparison.OrdinalIgnoreCase))

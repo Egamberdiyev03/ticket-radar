@@ -42,7 +42,7 @@ public sealed class TicketSearchService(
             var now = timeProvider.GetUtcNow();
             return new ProviderResult(
                 provider.Name,
-                [.. offers.Where(o => o.SeatsAvailable > 0 && o.Departure > now).DistinctBy(o => o.OfferKey)]);
+                [.. offers.Where(o => o.SeatsAvailable is null or > 0 && o.Departure > now).DistinctBy(o => o.OfferKey)]);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
