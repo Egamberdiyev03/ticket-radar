@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TicketRadar.Core/TicketRadar.Core.csproj" />
+    <Project Path="src/TicketRadar.Infrastructure/TicketRadar.Infrastructure.csproj" />
+    <Project Path="src/TicketRadar.Worker/TicketRadar.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TicketRadar.IntegrationTests/TicketRadar.IntegrationTests.csproj" />
+    <Project Path="tests/TicketRadar.UnitTests/TicketRadar.UnitTests.csproj" />
+  </Folder>
+</Solution>
