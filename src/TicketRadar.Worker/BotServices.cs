@@ -25,6 +25,7 @@ public static class BotServices
         services.AddHostedService<BotWorker>();
         services.AddHostedService<CheckWorker>();
         services.AddHostedService<BroadcastWorker>();
+        services.AddHostedService<UserNameWorker>();
         return services;
     }
 }

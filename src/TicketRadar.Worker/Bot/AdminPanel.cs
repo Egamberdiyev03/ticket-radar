@@ -138,7 +138,8 @@ public sealed class AdminPanel(
     private static string Label(BotUser user)
     {
         var mark = user.IsBanned ? "🚫 " : user.IsBlocked ? "💤 " : "";
-        return mark + Texts.Shorten(NameOf(user), 40);
+        var username = string.IsNullOrEmpty(user.Name) || user.Username is null ? "" : $" (@{user.Username})";
+        return mark + Texts.Shorten(NameOf(user), 40) + username;
     }
 
     private static string NameOf(BotUser user) =>

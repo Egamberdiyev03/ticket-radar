@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -70,6 +69,30 @@ public class HostTests(PostgresFixture postgres)
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task Names_of_older_users_are_loaded_from_telegram()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        await db.AddUserAsync(FakeTelegram.UnknownChat);
+        await db.AddUserAsync(43);
+        using var telegram = new FakeTelegram();
+        using var host = BuildHost(db, telegram, new() { ["Telegram:BotToken"] = Token });
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        await using var context = db.CreateDbContext();
+        var known = context.Users.AsNoTracking().Where(u => u.TelegramUserId == 43);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!await known.AnyAsync(u => u.Name != null, TestContext.Current.CancellationToken))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The name was not loaded.");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        var user = await known.SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(("Ali Valiyev", "ali"), (user.Name, user.Username));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>compose.server.yaml passes an empty value when .env has no ADMIN_CHAT_ID.</summary>
     [Fact]
     public async Task Empty_admin_id_means_no_admin()
@@ -109,6 +132,8 @@ public class HostTests(PostgresFixture postgres)
 
     private sealed class FakeTelegram : IDisposable
     {
+        public const long UnknownChat = 404;
+
         private readonly HttpListener _listener = new();
         private readonly ConcurrentQueue<object> _updates = [];
         private readonly ConcurrentQueue<(string Method, string Text)> _calls = [];
@@ -155,6 +180,13 @@ public class HostTests(PostgresFixture postgres)
 
         public void Dispose() => _listener.Close();
 
+        private static async Task RespondAsync(HttpListenerContext context, object answer)
+        {
+            context.Response.ContentType = "application/json";
+            await context.Response.OutputStream.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(answer));
+            context.Response.Close();
+        }
+
         private async Task ServeAsync()
         {
             while (_listener.IsListening)
@@ -182,6 +214,17 @@ public class HostTests(PostgresFixture postgres)
                         await Task.Delay(50);
                         result = _updates.TryDequeue(out var update) ? new[] { update } : [];
                         break;
+                    case "getChat" when JsonDocument.Parse(body).RootElement.GetProperty("chat_id").ToString() == $"{UnknownChat}":
+                        context.Response.StatusCode = 400;
+                        await RespondAsync(context, new { ok = false, error_code = 400, description = "Bad Request: chat not found" });
+                        continue;
+                    case "getChat":
+                        result = new
+                        {
+                            id = 43, type = "private", first_name = "Ali", last_name = "Valiyev", username = "ali",
+                            accent_color_id = 0, max_reaction_count = 11, accepted_gift_types = new { },
+                        };
+                        break;
                     case "setMyCommands":
                         _calls.Enqueue((method, body));
                         break;
@@ -192,9 +235,7 @@ public class HostTests(PostgresFixture postgres)
                         break;
                 }
 
-                context.Response.ContentType = "application/json";
-                context.Response.OutputStream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { ok = true, result })));
-                context.Response.Close();
+                await RespondAsync(context, new { ok = true, result });
             }
         }
     }

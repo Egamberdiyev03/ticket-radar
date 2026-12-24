@@ -87,6 +87,8 @@ public static class Texts
     public static string LocalMoment(DateTimeOffset moment) =>
         LocalClock.ToLocal(moment).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
 
+    public static string FullName(string? firstName, string? lastName) => $"{firstName} {lastName}".Trim();
+
     public static string Shorten(string text, int maxLength)
     {
         if (text.Length <= maxLength)

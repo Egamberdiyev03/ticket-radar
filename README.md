@@ -58,7 +58,7 @@ Server qayta yonsa, bot o'zi ishga tushadi.
 
 `.env.deploy` ni avtomatik yangilash yaratadi, unda ishlab turgan versiya yozilgan. Avtomatik yangilash sozlanmagan bo'lsa, `--env-file` qismlarini yozmang.
 
-Baza foydalanuvchining Telegram'dagi ismi, username'i, chat ID'si va qo'shilgan vaqtini saqlaydi. Ism va username odam botga yozganda yangilanadi.
+Baza foydalanuvchining Telegram'dagi ismi, familiyasi, username'i, chat ID'si va qo'shilgan vaqtini saqlaydi. Ism, familiya va username odam botga yozganda yangilanadi. Hali ismi yo'q eski foydalanuvchilarnikini bot ishga tushganda Telegram'dan so'raydi.
 
 ### Avtomatik yangilash
 
