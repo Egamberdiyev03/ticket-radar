@@ -104,7 +104,7 @@ public class AdminPanelTests(PostgresFixture postgres)
         Assert.Equal("Boss", list.Rows[0][0].Text);
         list = await Press(bot, DataOf(list, "adm:users:1"));
 
-        var card = await Press(bot, list.Rows.SelectMany(r => r).Single(b => b.Text == "Ali Valiyev").Data);
+        var card = await Press(bot, list.Rows.SelectMany(r => r).Single(b => b.Text == "Ali Valiyev (@ali)").Data);
         Assert.Contains("@ali", card.Text);
         Assert.Contains("Chat ID: 1\n", card.Text);
         Assert.Contains("Toshkent → Samarqand, 10.01.2027", card.Text);

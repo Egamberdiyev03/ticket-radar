@@ -38,7 +38,7 @@ public sealed class BotDialog(
     private static readonly BotReply Welcome = new(
         "Salom! Men temir yo'l, avia va avtobus chiptalarini kuzataman va joy (aviada narx) chiqsa xabar beraman. " +
         "Chipta sotib olmayman.\n\n/search – qidirish yoki obuna\n/subscriptions – obunalarim\n/cancel – bekor qilish\n\n" +
-        "Bot Telegram'dagi ismingiz, username va chat ID'ingizni saqlaydi. Telefon raqamingiz so'ralmaydi.",
+        "Bot Telegram'dagi ism-familiyangiz, username va chat ID'ingizni saqlaydi. Telefon raqamingiz so'ralmaydi.",
         [NewSearch, MySubscriptions]);
 
     private static readonly BotReply Stale = new("Bu tugma eskirgan. Qidiruvni qaytadan boshlang.", [NewSearch]);

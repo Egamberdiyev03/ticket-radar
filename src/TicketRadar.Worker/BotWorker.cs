@@ -150,5 +150,5 @@ internal sealed class BotWorker(
         _ => null,
     };
 
-    private static string NameOf(User user) => $"{user.FirstName} {user.LastName}".Trim();
+    private static string NameOf(User user) => Texts.FullName(user.FirstName, user.LastName);
 }
