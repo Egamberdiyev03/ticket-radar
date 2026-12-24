@@ -2,10 +2,19 @@ using TicketRadar.Core.Entities;
 
 namespace TicketRadar.Core.Search;
 
-public sealed record City(string Code, string Name, string TimeZoneId, IReadOnlyList<TransportType> Transports);
+/// <param name="Region">Groups cities when there are too many for one screen.</param>
+public sealed record City(
+    string Code,
+    string Name,
+    string TimeZoneId,
+    IReadOnlyList<TransportType> Transports,
+    string? Region = null,
+    bool IsOrigin = true,
+    bool IsDestination = true);
 
 /// <summary>
-/// The bot's own cities and fare classes. Real providers translate these codes into their own.
+/// The bot's cities and fare classes. Trains and flights use the bot's own codes, which real
+/// providers translate; bus stops come from <see cref="BusStops"/>.
 /// </summary>
 public static class Catalog
 {
@@ -13,8 +22,8 @@ public static class Catalog
     public const string StandardBusClass = "Standart";
 
     private const string Tashkent = "Asia/Tashkent";
-    private static readonly TransportType[] All = [TransportType.Train, TransportType.Flight, TransportType.Bus];
-    private static readonly TransportType[] Land = [TransportType.Train, TransportType.Bus];
+    private static readonly TransportType[] All = [TransportType.Train, TransportType.Flight];
+    private static readonly TransportType[] Land = [TransportType.Train];
     private static readonly TransportType[] Air = [TransportType.Flight];
 
     public static IReadOnlyList<City> Cities { get; } =
@@ -31,10 +40,11 @@ public static class Catalog
         new("FEG", "Farg'ona", Tashkent, All),
         new("NVI", "Navoiy", Tashkent, All),
         new("JIZ", "Jizzax", Tashkent, Land),
-        new("CHM", "Chim", Tashkent, [TransportType.Bus]),
         new("MOW", "Moskva", "Europe/Moscow", Air),
         new("IST", "Istanbul", "Europe/Istanbul", Air),
         new("DXB", "Dubay", "Asia/Dubai", Air),
+        .. BusStops.All.Select(s => new City(
+            s.Code, s.Name, Tashkent, [TransportType.Bus], s.Region, s.IsOrigin, s.IsDestination)),
     ];
 
     public static IReadOnlyList<City> CitiesFor(TransportType transport) =>

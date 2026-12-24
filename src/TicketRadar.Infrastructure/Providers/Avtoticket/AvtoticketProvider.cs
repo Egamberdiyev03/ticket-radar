@@ -34,7 +34,7 @@ public sealed class AvtoticketProvider(HttpClient http, IOptions<AvtoticketOptio
     public string Name => "avtoticket";
     public TransportType Transport => TransportType.Bus;
 
-    public bool Serves(string cityCode) => options.Value.Stations.ContainsKey(cityCode);
+    public bool Serves(string cityCode) => BusStops.All.Any(s => s.Code == cityCode);
 
     public async Task<IReadOnlyList<TicketOffer>> SearchAsync(TicketQuery query, CancellationToken cancellationToken)
     {
@@ -89,11 +89,10 @@ public sealed class AvtoticketProvider(HttpClient http, IOptions<AvtoticketOptio
 
     private async Task<IReadOnlyList<TicketOffer>> LoadAsync(TicketQuery query, CancellationToken cancellationToken)
     {
-        var stations = options.Value.Stations;
         var date = query.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         using var request = new HttpRequestMessage(HttpMethod.Post, TripsUrl)
         {
-            Content = JsonContent.Create(new { date, from = stations[query.FromCode], to = stations[query.ToCode], days = 3 }),
+            Content = JsonContent.Create(new { date, from = query.FromCode, to = query.ToCode, days = 3 }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.Value.Token);
         request.Headers.Accept.ParseAdd("application/json");
@@ -107,9 +106,13 @@ public sealed class AvtoticketProvider(HttpClient http, IOptions<AvtoticketOptio
             var now = timeProvider.GetUtcNow();
             _pausedUntil = now + (retryAfter?.Delta ?? (retryAfter?.Date - now) ?? DefaultPause);
             throw new HttpRequestException(
-                response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                    ? "avtoticket.uz rejected the token. Update Avtoticket:Token."
-                    : $"avtoticket.uz answered {(int)response.StatusCode}.",
+                response.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized => "avtoticket.uz rejected the token. Update Avtoticket:Token.",
+                    // Seen live: the site turns away requests that do not come from its own pages.
+                    HttpStatusCode.Forbidden => "avtoticket.uz refused access. The bot needs the site owner's permission.",
+                    _ => $"avtoticket.uz answered {(int)response.StatusCode}.",
+                },
                 inner: null,
                 response.StatusCode);
         }

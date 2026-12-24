@@ -6,7 +6,6 @@ using TicketRadar.Core.Entities;
 using TicketRadar.Core.Providers;
 using TicketRadar.Core.Search;
 using TicketRadar.Infrastructure.Checking;
-using TicketRadar.Infrastructure.Providers.Avtoticket;
 using TicketRadar.Infrastructure.Providers.Fake;
 using TicketRadar.Infrastructure.Subscriptions;
 using TicketRadar.Worker.Bot;
@@ -126,23 +125,39 @@ public class BotDialogTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Only_cities_the_provider_serves_are_offered()
+    public async Task Every_bus_stop_can_be_reached_through_its_region()
     {
         await using var db = await postgres.CreateDatabaseAsync();
-        var bus = new AvtoticketProvider(
-            new HttpClient(),
-            Options.Create(new AvtoticketOptions { Stations = new() { ["TAS"] = "1", ["CHM"] = "2" } }),
-            _time);
-        var dialog = Dialog(db, bus);
+        var dialog = Dialog(db, new FakeBusProvider(Options.Create(new FakeProviderOptions()), _time));
         await Say(dialog, "/search");
-        var screen = await Press(dialog, "transport:Bus");
-        Assert.Equal(["from:TAS", "from:CHM"], screen.Rows.SelectMany(r => r).Select(b => b.Data));
-        Assert.Contains("eskirgan", (await Force(dialog, "from:SKD")).Text);
+        await Press(dialog, "transport:Bus");
+        Assert.Equal(BusStops.All.Where(s => s.IsOrigin).Select(s => s.Code).Order(), (await ReachableStops(dialog, "from:")).Order());
+        Assert.Contains("eskirgan", (await Force(dialog, "from:990001003")).Text); // Moscow is a destination only
 
-        await Force(dialog, "from:TAS");
-        await Force(dialog, "to:CHM");
-        screen = await Force(dialog, "date:2027-01-10");
+        await Force(dialog, "from:1726");
+        Assert.Equal(
+            BusStops.All.Where(s => s.IsDestination && s.Code != "1726").Select(s => s.Code).Order(),
+            (await ReachableStops(dialog, "to:")).Order());
+
+        await Force(dialog, "to:1710220866");
+        var screen = await Press(dialog, "date:2027-01-10");
+        Assert.Contains("Toshkent → Chim", screen.Text);
         Assert.DoesNotContain(screen.Rows.SelectMany(r => r), b => b.Data == "f:class");
+    }
+
+    /// <summary>Opens every region by its button and collects the stops offered.</summary>
+    private async Task<List<string>> ReachableStops(BotDialog dialog, string prefix)
+    {
+        var start = (await Force(dialog, "region:all")).Rows.SelectMany(r => r).ToList();
+        var buttons = new List<Button>(start);
+        foreach (var region in start.Where(b => b.Data.StartsWith("region:")))
+        {
+            await Press(dialog, region.Data);
+            buttons.AddRange(_telegram.Last.Rows.SelectMany(r => r));
+            await Press(dialog, "region:all");
+        }
+
+        return [.. buttons.Where(b => b.Data.StartsWith(prefix)).Select(b => b.Data[prefix.Length..])];
     }
 
     [Fact]

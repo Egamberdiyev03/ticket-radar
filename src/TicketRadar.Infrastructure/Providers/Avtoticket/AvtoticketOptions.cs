@@ -21,7 +21,4 @@ public sealed class AvtoticketOptions
     /// </summary>
     [Range(typeof(TimeSpan), "00:00:01", "00:01:00")]
     public TimeSpan RequestSpacing { get; set; } = TimeSpan.FromSeconds(3);
-
-    /// <summary>The bot's city codes mapped to the site's stop ids. Only these cities are offered for buses.</summary>
-    public Dictionary<string, string> Stations { get; set; } = [];
 }

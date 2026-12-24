@@ -105,6 +105,7 @@ public sealed class BotDialog(
     {
         var (kind, value) = data.Split(':', 2) is [var k, var v] ? (k, v) : (data, "");
         var draft = state.Draft;
+        bool IsOffered(string code, DialogStep step) => state.Step == step && CitiesAt(step, draft).Exists(c => c.Code == code);
         var inFilters = state.Step is DialogStep.Filters or DialogStep.TimeInput or DialogStep.PriceInput;
 
         switch (kind)
@@ -121,9 +122,13 @@ public sealed class BotDialog(
             case "transport" when state.Step == DialogStep.Transport
                 && Enum.TryParse<TransportType>(value, out var transport) && Enum.IsDefined(transport):
                 return await GoToAsync(state, DialogStep.From, draft with { Transport = transport }, cancellationToken);
-            case "from" when state.Step == DialogStep.From && IsServed(value, draft):
+            case "region" when state.Step is DialogStep.From or DialogStep.To && int.TryParse(value, CultureInfo.InvariantCulture, out var region):
+                return CityScreen(state.Step, draft, region);
+            case "region" when state.Step is DialogStep.From or DialogStep.To:
+                return Screen(state.Step, draft);
+            case "from" when IsOffered(value, DialogStep.From):
                 return await GoToAsync(state, DialogStep.To, draft with { FromCode = value }, cancellationToken);
-            case "to" when state.Step == DialogStep.To && IsServed(value, draft) && value != draft.FromCode:
+            case "to" when IsOffered(value, DialogStep.To):
                 return await GoToAsync(state, DialogStep.Date, draft with { ToCode = value }, cancellationToken);
             case "date" when state.Step == DialogStep.Date:
                 return await SetDateAsync(state, InputParser.Date(value, Today), cancellationToken);
@@ -163,8 +168,10 @@ public sealed class BotDialog(
 
     private DateOnly Today => LocalClock.Today(timeProvider);
 
-    private bool IsServed(string cityCode, SearchDraft draft) =>
-        draft.Transport is { } transport && search.CitiesFor(transport).Any(c => c.Code == cityCode);
+    /// <summary>The cities a user may choose at the "from" or "to" step.</summary>
+    private List<City> CitiesAt(DialogStep step, SearchDraft draft) =>
+        [.. search.CitiesFor(draft.Transport!.Value)
+            .Where(c => step == DialogStep.From ? c.IsOrigin : c.IsDestination && c.Code != draft.FromCode)];
 
     private async Task<BotReply> GoToAsync(
         DialogState state, DialogStep step, SearchDraft draft, CancellationToken cancellationToken)
@@ -263,8 +270,7 @@ public sealed class BotDialog(
         DialogStep.Transport => new BotReply(
             "Transport turini tanlang:",
             [.. Enum.GetValues<TransportType>().Select(t => new[] { new Button(Texts.Transport(t), $"transport:{t}") })]),
-        DialogStep.From => new BotReply("Qayerdan?", CityButtons("from", draft)),
-        DialogStep.To => new BotReply($"{Catalog.CityName(draft.FromCode!)} → qayerga?", CityButtons("to", draft)),
+        DialogStep.From or DialogStep.To => CityScreen(step, draft, region: null),
         DialogStep.Date => new BotReply(
             "Sanani tanlang yoki yozing (masalan, 31.12.2026):",
             [.. Enumerable.Range(0, DateButtonDays)
@@ -299,11 +305,33 @@ public sealed class BotDialog(
         [.. Catalog.FareClassesFor(draft.Transport!.Value).Select(c => new[] { new Button(c, $"class:{c}") }),
             [new Button("Farqi yo'q", $"class:{Any}"), BackToFilters]]);
 
-    private Button[][] CityButtons(string kind, SearchDraft draft) =>
-        [.. search.CitiesFor(draft.Transport!.Value)
-            .Where(c => c.Code != draft.FromCode)
-            .Select(c => new Button(c.Name, $"{kind}:{c.Code}"))
-            .Chunk(3)];
+    /// <summary>Lists cities, or first their regions when the transport has them.</summary>
+    /// <param name="region">Index of the opened region; null shows all regions.</param>
+    private BotReply CityScreen(DialogStep step, SearchDraft draft, int? region)
+    {
+        var kind = step == DialogStep.From ? "from" : "to";
+        var question = step == DialogStep.From ? "Qayerdan?" : $"{Catalog.CityName(draft.FromCode!)} → qayerga?";
+        Button CityButton(City city) => new(city.Name, $"{kind}:{city.Code}");
+
+        var cities = CitiesAt(step, draft);
+        if (cities.TrueForAll(c => c.Region is null))
+        {
+            return new BotReply(question, [.. cities.Select(CityButton).Chunk(3)]);
+        }
+
+        var regions = cities.GroupBy(c => c.Region).ToList();
+        if (region is { } index && index >= 0 && index < regions.Count)
+        {
+            return new BotReply(
+                $"{question}\n{regions[index].Key}:",
+                [.. regions[index].Select(CityButton).Chunk(3), [new Button("⬅️ Viloyatlar", "region:all")]]);
+        }
+
+        // A region with one stop needs no extra screen.
+        return new BotReply(
+            question,
+            [.. regions.Select((r, i) => r.Count() == 1 ? CityButton(r.First()) : new Button(r.Key!, $"region:{i}")).Chunk(2)]);
+    }
 
     private static BotReply WithError(string error, BotReply screen) => screen with { Text = $"{error}\n\n{screen.Text}" };
 }

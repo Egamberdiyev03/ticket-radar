@@ -38,8 +38,8 @@ public class HostTests(PostgresFixture postgres)
         foreach (var (data, expected) in new[]
         {
             ("transport:Bus", "Qayerdan"),
-            ("from:TAS", "qayerga"),
-            ("to:SKD", "Sanani"),
+            ("from:1726", "qayerga"),
+            ("to:1718", "Sanani"),
             ($"date:{date:yyyy-MM-dd}", "Filtrlar ixtiyoriy"),
             ("go:subscribe", "Obuna yoqildi"),
         })

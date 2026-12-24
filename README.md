@@ -2,7 +2,7 @@
 
 Temir yo'l, avia va avtobus chiptalari mavjudligini kuzatuvchi Telegram bot. Foydalanuvchi yo'nalish va sanani tanlaydi, bot davriy tekshiradi va mos joy chiqsa xabar yuboradi. Bot chipta sotib olmaydi.
 
-> Temir yo'l va avia hozircha **Fake provider** bilan ishlaydi: reyslar, narxlar va joylar o'ylab topilgan va botda `TEST` belgisi bilan chiqadi. Avtobus esa token berilsa avtoticket.uz'dan, berilmasa Fake provider'dan olinadi.
+> Temir yo'l va avia hozircha **Fake provider** bilan ishlaydi: reyslar, narxlar va joylar o'ylab topilgan va botda `TEST` belgisi bilan chiqadi. Avtobus uchun avtoticket.uz provider'i yozilgan, lekin sayt ruxsatini kutmoqda (pastga qarang), hozircha u ham Fake.
 
 ## Kerakli dasturlar
 
@@ -47,15 +47,16 @@ export ConnectionStrings__Postgres="..."
 
 ## Avtobus: avtoticket.uz
 
-Haqiqiy avtobus reyslarini yoqish uchun sayt so'rovlaridagi Bearer tokenni yozing (`Bearer` so'zisiz):
+> **Hali ishlamaydi.** Provider yozilgan, lekin 2026-12-24 dagi sinovda sayt o'z sahifalaridan boshqa joydan kelgan so'rovni rad etdi (`403 Access denied: origin is not allowed`). Haqiqiy ma'lumot olish uchun sayt egasidan API ruxsati kerak. Bot bu cheklovni aylanib o'tmaydi.
+
+Token berilmasa avtobus ham Fake provider bilan ishlaydi. Ruxsat olingach, berilgan tokenni yozing (`Bearer` so'zisiz):
 
 ```bash
 dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Token" "TOKEN"
 ```
 
 - Sayt so'rovlar sonini cheklaydi. Shuning uchun tekshirish har 30 soniyada bo'lsa ham, bitta yo'nalish saytdan ko'pi bilan 3 daqiqada bir marta so'raladi, orada saqlangan javob ishlatiladi.
-- Token muddati tugasa, logda `avtoticket.uz rejected the token` chiqadi. Yangi token yozib, botni qayta ishga tushiring.
-- Faqat `Avtoticket:Stations` da bekat raqami bor shaharlar taklif qilinadi. Hozircha bular Toshkent va Chim.
+- Viloyat va bekatlar ro'yxati `src/TicketRadar.Core/Search/BusStops.cs` da. U saytdan 2026-12-24 kuni olingan, yangi bekatlar qo'lda qo'shiladi. Ro'yxat har bir juftlik orasida reys borligini bildirmaydi.
 
 ## Buyruqlar
 
@@ -77,7 +78,6 @@ dotnet user-secrets --project src/TicketRadar.Worker set "Avtoticket:Token" "TOK
 | `Subscriptions:MaxPerUser` | `10` | Bir foydalanuvchining faol obunalari (ko'pi bilan 30) |
 | `Avtoticket:CacheDuration` | `00:03:00` | Bitta yo'nalish saytdan qancha vaqtda qayta so'raladi |
 | `Avtoticket:RequestSpacing` | `00:00:03` | Saytga ketma-ket so'rovlar orasidagi tanaffus |
-| `Avtoticket:Stations` | Toshkent, Chim | Shahar kodi va saytdagi bekat raqami |
 | `FakeProviders:ChangeInterval` | `00:10:00` | Fake joylar qancha vaqtda o'zgaradi |
 
 Fake xabarlarni tezroq ko'rish uchun `FakeProviders:ChangeInterval` ni ham `00:00:30` qiling.

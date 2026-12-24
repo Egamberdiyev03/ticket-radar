@@ -32,7 +32,7 @@ public class AvtoticketProviderTests
         }
         """;
 
-    private static readonly TicketQuery Query = new(TransportType.Bus, "TAS", "CHM", new(2026, 12, 24));
+    private static readonly TicketQuery Query = new(TransportType.Bus, "1726", "1710220866", new(2026, 12, 24));
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-24T09:00:00Z"));
@@ -44,7 +44,6 @@ public class AvtoticketProviderTests
         Options.Create(new AvtoticketOptions
         {
             Token = "test-token",
-            Stations = new() { ["TAS"] = "1726", ["CHM"] = "1710220866" },
         }),
         _time);
 
@@ -85,7 +84,7 @@ public class AvtoticketProviderTests
     public async Task Different_queries_are_spaced_out()
     {
         await _provider.SearchAsync(Query, Ct);
-        var second = _provider.SearchAsync(Query with { FromCode = "CHM", ToCode = "TAS" }, Ct);
+        var second = _provider.SearchAsync(Query with { FromCode = "1710220866", ToCode = "1726" }, Ct);
         Assert.Single(_site.Requests);
 
         _time.Advance(TimeSpan.FromSeconds(3));
@@ -119,6 +118,14 @@ public class AvtoticketProviderTests
         Assert.DoesNotContain("test-token", error.ToString());
     }
 
+    [Fact]
+    public async Task Refused_access_asks_for_permission()
+    {
+        _site.Respond = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => _provider.SearchAsync(Query, Ct));
+        Assert.Contains("permission", error.Message);
+    }
+
     [Theory]
     [InlineData("""{ "success": false, "data": null }""")]
     [InlineData("""{ "success": true, "data": [] }""")]
@@ -130,9 +137,9 @@ public class AvtoticketProviderTests
     }
 
     [Fact]
-    public void Serves_only_mapped_cities()
+    public void Serves_only_bus_stops()
     {
-        Assert.True(_provider.Serves("CHM"));
+        Assert.True(_provider.Serves("1710220866"));
         Assert.False(_provider.Serves("SKD"));
     }
 
