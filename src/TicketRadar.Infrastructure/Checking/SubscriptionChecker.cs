@@ -21,6 +21,9 @@ public sealed class SubscriptionChecker(
     TimeProvider timeProvider,
     ILogger<SubscriptionChecker> logger)
 {
+    /// <summary>Queries whose source keeps failing. Cycles never overlap, so no locking is needed.</summary>
+    private readonly Dictionary<(TicketQuery Query, string Provider), Outage> _outages = [];
+
     public async Task RunCycleAsync(CancellationToken cancellationToken)
     {
         var expired = await subscriptionService.ExpirePastAsync(cancellationToken);
@@ -40,6 +43,13 @@ public sealed class SubscriptionChecker(
                     logger.LogError(exception, "Processing subscription {SubscriptionId} failed", subscription.Id);
                 }
             }
+
+            await ReportOutagesAsync(query, subscriptions, results[query], cancellationToken);
+        }
+
+        foreach (var ended in _outages.Keys.Where(k => !groups.ContainsKey(k.Query)).ToList())
+        {
+            _outages.Remove(ended);
         }
 
         logger.LogInformation(
@@ -150,6 +160,53 @@ public sealed class SubscriptionChecker(
         // The message is out; record it even during shutdown, or it would be sent again.
         await db.SaveChangesAsync(CancellationToken.None);
     }
+
+    /// <summary>Silence means "no seats", so subscribers are told once when a source stays down, and once when it is back.</summary>
+    private async Task ReportOutagesAsync(
+        TicketQuery query, IEnumerable<Subscription> subscriptions, IEnumerable<ProviderResult> results, CancellationToken cancellationToken)
+    {
+        foreach (var result in results)
+        {
+            var key = (query, result.Provider);
+            if (!result.Failed)
+            {
+                if (_outages.Remove(key, out var ended) && ended.Announced)
+                {
+                    await AnnounceAsync(recovered: true);
+                }
+
+                continue;
+            }
+
+            if (!_outages.TryGetValue(key, out var outage))
+            {
+                _outages[key] = outage = new Outage(timeProvider.GetUtcNow());
+            }
+
+            if (!outage.Announced && timeProvider.GetUtcNow() - outage.Since >= options.Value.OutageNotice)
+            {
+                _outages[key] = outage with { Announced = true };
+                await AnnounceAsync(recovered: false);
+            }
+        }
+
+        async Task AnnounceAsync(bool recovered)
+        {
+            foreach (var subscription in subscriptions.DistinctBy(s => s.UserId))
+            {
+                try
+                {
+                    await notifier.NotifyOutageAsync(subscription, recovered, cancellationToken);
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(exception, "Could not tell user {UserId} about an outage", subscription.UserId);
+                }
+            }
+        }
+    }
+
+    private sealed record Outage(DateTimeOffset Since, bool Announced = false);
 
     /// <summary>The user may have cancelled, or blocked the bot, while providers were being queried.</summary>
     private static Task<bool> IsStillActiveAsync(TicketRadarDbContext db, long subscriptionId, CancellationToken cancellationToken) =>

@@ -6,8 +6,8 @@ public sealed class AvtoticketOptions
 {
     public const string Section = "Avtoticket";
 
-    /// <summary>Bearer token, a secret. Without it the fake bus provider is used instead.</summary>
-    public string Token { get; set; } = "";
+    /// <summary>Opens the site in a browser on this machine. When off, the fake bus provider is used instead.</summary>
+    public bool Enabled { get; set; }
 
     /// <summary>
     /// How long an answer is reused. Polling may run far more often than the site should be asked.
@@ -16,9 +16,9 @@ public sealed class AvtoticketOptions
     public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>
-    /// Pause between requests. The site reports a limit of 30 without its period;
-    /// the default assumes a minute and stays below it.
+    /// Pause between page loads. The site reports a limit of 30 requests without its period;
+    /// a page makes two of them, so the default stays below the limit if the period is a minute.
     /// </summary>
     [Range(typeof(TimeSpan), "00:00:01", "00:01:00")]
-    public TimeSpan RequestSpacing { get; set; } = TimeSpan.FromSeconds(3);
+    public TimeSpan RequestSpacing { get; set; } = TimeSpan.FromSeconds(5);
 }

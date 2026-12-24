@@ -269,7 +269,7 @@ public sealed class BotDialog(
     {
         DialogStep.Transport => new BotReply(
             "Transport turini tanlang:",
-            [.. Enum.GetValues<TransportType>().Select(t => new[] { new Button(Texts.Transport(t), $"transport:{t}") })]),
+            [.. Enum.GetValues<TransportType>().Where(t => search.CitiesFor(t).Count > 0).Select(t => new[] { new Button(Texts.Transport(t), $"transport:{t}") })]),
         DialogStep.From or DialogStep.To => CityScreen(step, draft, region: null),
         DialogStep.Date => new BotReply(
             "Sanani tanlang yoki yozing (masalan, 31.12.2026):",
