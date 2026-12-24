@@ -32,6 +32,7 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?.env faylida TELEGRAM_BOT_TOKEN ni kiriting}
       ConnectionStrings__Postgres: Host=postgres;Database=ticket_radar;Username=ticket_radar;Password=${POSTGRES_PASSWORD}
       Avtoticket__Enabled: "true"
+      Railway__Enabled: "true"
       FakeProviders__Enabled: "false"
     # Brauzer kutilmaganda ko'p xotira olsa ham, qo'shni loyihalarga yetib boradi.
     mem_limit: 1g
