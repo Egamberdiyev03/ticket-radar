@@ -25,11 +25,13 @@ public sealed class BotDialog(
     private const int DateButtonDays = 9;
     private const int MaxDaysAhead = 365;
     private const string Any = "any";
+    private const string BackLabel = "⬅️ Ortga";
 
     private static readonly Button NewSearch = new("🔍 Yangi qidiruv", "menu:search");
     private static readonly Button MySubscriptions = new("📋 Obunalarim", "menu:subs");
     private static readonly Button Subscribe = new("🔔 Obuna bo'lish", "go:subscribe");
-    private static readonly Button BackToFilters = new("⬅️ Orqaga", "f:back");
+    private static readonly Button Home = new(BackLabel, "menu:home");
+    private static readonly Button BackToFilters = new(BackLabel, "f:back");
 
     private static readonly BotReply Welcome = new(
         "Salom! Men temir yo'l, avia va avtobus chiptalarini kuzataman va joy chiqsa xabar beraman. " +
@@ -112,6 +114,9 @@ public sealed class BotDialog(
         {
             case "menu" when value == "search":
                 return await GoToAsync(state, DialogStep.Transport, SearchDraft.Empty, cancellationToken);
+            case "menu" when value == "home":
+                await store.SaveAsync(state.UserId, DialogStep.Idle, SearchDraft.Empty, cancellationToken);
+                return Welcome;
             case "menu" when value == "subs":
                 return await SubscriptionListAsync(state.UserId, cancellationToken);
             case "sub" when long.TryParse(value, CultureInfo.InvariantCulture, out var id):
@@ -119,9 +124,15 @@ public sealed class BotDialog(
                 var list = await SubscriptionListAsync(state.UserId, cancellationToken);
                 return list with { Text = (cancelled ? "Obuna o'chirildi." : "Bu obuna allaqachon yopilgan.") + "\n\n" + list.Text };
 
+            // The button names its own screen, so a second tap on an old one does not go back twice.
+            case "back" when value == state.Step.ToString() && Previous(state.Step) is { } previous:
+                return await GoToAsync(state, previous, draft, cancellationToken);
+
             case "transport" when state.Step == DialogStep.Transport
                 && Enum.TryParse<TransportType>(value, out var transport) && Enum.IsDefined(transport):
-                return await GoToAsync(state, DialogStep.From, draft with { Transport = transport }, cancellationToken);
+                // After going back, filters of another transport (its fare classes, prices) no longer make sense.
+                var kept = draft.Transport == transport ? draft : new SearchDraft { Transport = transport };
+                return await GoToAsync(state, DialogStep.From, kept, cancellationToken);
             case "region" when state.Step is DialogStep.From or DialogStep.To && int.TryParse(value, CultureInfo.InvariantCulture, out var region):
                 return CityScreen(state.Step, draft, region);
             case "region" when state.Step is DialogStep.From or DialogStep.To:
@@ -165,6 +176,17 @@ public sealed class BotDialog(
                 return Stale;
         }
     }
+
+    private static DialogStep? Previous(DialogStep step) => step switch
+    {
+        DialogStep.From => DialogStep.Transport,
+        DialogStep.To => DialogStep.From,
+        DialogStep.Date => DialogStep.To,
+        DialogStep.Filters => DialogStep.Date,
+        _ => null,
+    };
+
+    private static Button[] BackRow(DialogStep step) => [new Button(BackLabel, $"back:{step}")];
 
     private DateOnly Today => LocalClock.Today(timeProvider);
 
@@ -228,7 +250,7 @@ public sealed class BotDialog(
         return new BotReply(
             $"{Texts.Route(query)}\nFiltr: {Texts.Filters(filter)}\n\n{body}{warning}",
             [Subscribe],
-            [new Button("⚙️ Filtrlar", "f:back"), NewSearch]);
+            [BackToFilters, NewSearch]);
     }
 
     private async Task<BotReply> SubscribeAsync(DialogState state, CancellationToken cancellationToken)
@@ -243,7 +265,7 @@ public sealed class BotDialog(
             case SubscribeResult.LimitReached:
                 return new BotReply("Obunalar soni chegaraga yetdi. Avval keraksizini o'chiring.", [MySubscriptions], [BackToFilters]);
             case SubscribeResult.AlreadyExists:
-                return new BotReply("Bunday obuna allaqachon bor.", [NewSearch, MySubscriptions]);
+                return new BotReply("Bunday obuna allaqachon bor.", [NewSearch, MySubscriptions], [BackToFilters]);
             default:
                 await store.SaveAsync(state.UserId, DialogStep.Idle, SearchDraft.Empty, cancellationToken);
                 return new BotReply(
@@ -257,31 +279,32 @@ public sealed class BotDialog(
         var active = await subscriptions.GetActiveAsync(userId, cancellationToken);
         if (active.Count == 0)
         {
-            return new BotReply("Faol obuna yo'q.", [NewSearch]);
+            return new BotReply("Faol obuna yo'q.", [NewSearch], [Home]);
         }
 
         var lines = active.Select((s, i) => $"{i + 1}. {Texts.Route(s.ToQuery())}\n    {Texts.Filters(s.ToFilter())}");
         var buttons = active.Select((s, i) => new Button($"❌ {i + 1}-ni o'chirish", CancelSubscription(s.Id)));
-        return new BotReply("Faol obunalar:\n\n" + string.Join("\n", lines), [.. buttons.Chunk(2), [NewSearch]]);
+        return new BotReply("Faol obunalar:\n\n" + string.Join("\n", lines), [.. buttons.Chunk(2), [NewSearch], [Home]]);
     }
 
     private BotReply Screen(DialogStep step, SearchDraft draft) => step switch
     {
         DialogStep.Transport => new BotReply(
             "Transport turini tanlang:",
-            [.. Enum.GetValues<TransportType>().Where(t => search.CitiesFor(t).Count > 0).Select(t => new[] { new Button(Texts.Transport(t), $"transport:{t}") })]),
+            [.. Enum.GetValues<TransportType>().Where(t => search.CitiesFor(t).Count > 0).Select(t => new[] { new Button(Texts.Transport(t), $"transport:{t}") }), [Home]]),
         DialogStep.From or DialogStep.To => CityScreen(step, draft, region: null),
         DialogStep.Date => new BotReply(
             "Sanani tanlang yoki yozing (masalan, 31.12.2026):",
             [.. Enumerable.Range(0, DateButtonDays)
                 .Select(Today.AddDays)
                 .Select(d => new Button(d.ToString("dd.MM", CultureInfo.InvariantCulture), $"date:{d:yyyy-MM-dd}"))
-                .Chunk(3)]),
+                .Chunk(3), BackRow(step)]),
         DialogStep.Filters when draft.TryGetQuery(out var query) => new BotReply(
             $"{Texts.Route(query)}\nFiltr: {Texts.Filters(draft.ToFilter())}\n\nFiltrlar ixtiyoriy.",
             FilterButtons(query.Transport),
             [new Button("🔍 Hozir qidirish", "go:search")],
-            [Subscribe]),
+            [Subscribe],
+            BackRow(step)),
         DialogStep.TimeInput => new BotReply(
             "Jo'nash vaqtini tanlang yoki yozing (masalan, 08:00-14:30):",
             [new Button("00:00–05:59", "time:00:00-05:59"), new Button("06:00–11:59", "time:06:00-11:59")],
@@ -316,7 +339,7 @@ public sealed class BotDialog(
         var cities = CitiesAt(step, draft);
         if (cities.TrueForAll(c => c.Region is null))
         {
-            return new BotReply(question, [.. cities.Select(CityButton).Chunk(3)]);
+            return new BotReply(question, [.. cities.Select(CityButton).Chunk(3), BackRow(step)]);
         }
 
         var regions = cities.GroupBy(c => c.Region).ToList();
@@ -324,13 +347,13 @@ public sealed class BotDialog(
         {
             return new BotReply(
                 $"{question}\n{regions[index].Key}:",
-                [.. regions[index].Select(CityButton).Chunk(3), [new Button("⬅️ Viloyatlar", "region:all")]]);
+                [.. regions[index].Select(CityButton).Chunk(3), [new Button(BackLabel, "region:all")]]);
         }
 
         // A region with one stop needs no extra screen.
         return new BotReply(
             question,
-            [.. regions.Select((r, i) => r.Count() == 1 ? CityButton(r.First()) : new Button(r.Key!, $"region:{i}")).Chunk(2)]);
+            [.. regions.Select((r, i) => r.Count() == 1 ? CityButton(r.First()) : new Button(r.Key!, $"region:{i}")).Chunk(2), BackRow(step)]);
     }
 
     private static BotReply WithError(string error, BotReply screen) => screen with { Text = $"{error}\n\n{screen.Text}" };
