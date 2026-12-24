@@ -68,6 +68,22 @@ public static class Texts
         return text.ToString().TrimEnd();
     }
 
+    /// <summary>A stored moment in Tashkent time.</summary>
+    public static string LocalMoment(DateTimeOffset moment) =>
+        LocalClock.ToLocal(moment).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+
+    public static string Shorten(string text, int maxLength)
+    {
+        if (text.Length <= maxLength)
+        {
+            return text;
+        }
+
+        // Half of an emoji is not valid text.
+        var end = char.IsHighSurrogate(text[maxLength - 2]) ? maxLength - 2 : maxLength - 1;
+        return text[..end] + "…";
+    }
+
     private static string Time(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private static string Moment(DateTimeOffset moment) => moment.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);

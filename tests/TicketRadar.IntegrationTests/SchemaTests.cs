@@ -16,6 +16,31 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Existing_users_and_subscriptions_survive_the_admin_migration()
+    {
+        await using var db = await postgres.CreateDatabaseAsync();
+        await using var context = db.CreateDbContext();
+        var ct = TestContext.Current.CancellationToken;
+        await context.Database.MigrateAsync("Initial", ct);
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO "Users" ("TelegramUserId", "ChatId", "IsBlocked", "CreatedAt") VALUES (7, 7, false, now());
+            INSERT INTO "Subscriptions" ("UserId", "Transport", "FromCode", "ToCode", "TravelDate", "Status", "CreatedAt")
+            SELECT "Id", 'Train', 'TAS', 'SKD', '2027-01-10', 'Active', now() FROM "Users";
+            """, ct);
+
+        await context.Database.MigrateAsync(ct);
+
+        var subscription = await context.Subscriptions.Include(s => s.User).SingleAsync(ct);
+        Assert.Equal(7, subscription.User.TelegramUserId);
+        Assert.False(subscription.User.IsBanned);
+
+        // The previous version, which a failed deploy returns to, does not know the new columns.
+        await context.Database.ExecuteSqlRawAsync(
+            """INSERT INTO "Users" ("TelegramUserId", "ChatId", "IsBlocked", "CreatedAt") VALUES (8, 8, false, now())""", ct);
+    }
+
+    [Fact]
     public async Task Only_one_open_notification_per_offer_is_allowed()
     {
         await using var db = await postgres.CreateDatabaseAsync();

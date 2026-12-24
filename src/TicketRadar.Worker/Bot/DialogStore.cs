@@ -9,22 +9,26 @@ namespace TicketRadar.Worker.Bot;
 public sealed class DialogStore(IDbContextFactory<TicketRadarDbContext> dbFactory, TimeProvider timeProvider)
 {
     /// <summary>Hearing from a user also proves they have not blocked the bot.</summary>
-    public async Task<DialogState> LoadAsync(long telegramUserId, long chatId, CancellationToken cancellationToken)
+    public async Task<DialogState> LoadAsync(BotInput input, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var user = await db.Users.SingleOrDefaultAsync(u => u.TelegramUserId == telegramUserId, cancellationToken);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.TelegramUserId == input.TelegramUserId, cancellationToken);
         if (user is null)
         {
-            user = new BotUser { TelegramUserId = telegramUserId, CreatedAt = timeProvider.GetUtcNow() };
+            user = new BotUser { TelegramUserId = input.TelegramUserId, CreatedAt = timeProvider.GetUtcNow() };
             db.Users.Add(user);
         }
 
-        user.ChatId = chatId;
+        user.ChatId = input.ChatId;
+        user.Name = input.Name;
+        user.Username = input.Username;
         user.IsBlocked = false;
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.DialogStates.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == user.Id, cancellationToken)
+        var state = await db.DialogStates.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == user.Id, cancellationToken)
             ?? new DialogState { UserId = user.Id };
+        state.User = user;
+        return state;
     }
 
     public async Task SaveAsync(long userId, DialogStep step, SearchDraft draft, CancellationToken cancellationToken)

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TicketRadar.Core.Providers;
+using TicketRadar.Infrastructure.Admin;
 using TicketRadar.Infrastructure.Checking;
 using TicketRadar.Infrastructure.Persistence;
 using TicketRadar.Infrastructure.Providers.Avtoticket;
@@ -34,6 +35,9 @@ public static class DependencyInjection
         services.AddValidatedOptions<PollingOptions>(configuration, PollingOptions.Section);
         services.AddSingleton<TicketSearchService>();
         services.AddSingleton<SubscriptionChecker>();
+
+        services.AddSingleton<AdminService>();
+        services.AddSingleton<BroadcastService>();
 
         // Ticket sources: one line each. Replace the fakes here once real providers exist.
         services.AddValidatedOptions<FakeProviderOptions>(configuration, FakeProviderOptions.Section);

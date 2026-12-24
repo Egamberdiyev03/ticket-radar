@@ -30,6 +30,7 @@ services:
         condition: service_healthy
     environment:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?.env faylida TELEGRAM_BOT_TOKEN ni kiriting}
+      Telegram__AdminChatId: ${ADMIN_CHAT_ID:-}
       ConnectionStrings__Postgres: Host=postgres;Database=ticket_radar;Username=ticket_radar;Password=${POSTGRES_PASSWORD}
       Avtoticket__Enabled: "true"
       Railway__Enabled: "true"
