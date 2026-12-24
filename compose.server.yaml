@@ -21,7 +21,8 @@ services:
       options: { max-size: 10m, max-file: "3" }
 
   bot:
-    build: .
+    # GitHub Actions yig'adi, deploy/deploy.sh aniq versiyani ko'rsatadi.
+    image: ${BOT_IMAGE:-ghcr.io/egamberdiyev03/ticket-radar:latest}
     restart: unless-stopped
     init: true
     depends_on:
