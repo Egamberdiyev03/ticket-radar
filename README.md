@@ -34,6 +34,8 @@ Buyruqlar repozitoriy ildizidan bajariladi.
    dotnet run --project src/TicketRadar.Worker
    ```
 
+   Birinchi ishga tushishda logda `__EFMigrationsHistory` haqida bitta `fail` yozuvi chiqadi. Bu kutilgan holat: baza hali bo'sh, jadvallar shundan keyin yaratiladi.
+
 4. Telegram'da botingizga `/start` yuboring.
 
 user-secrets faqat `Development` muhitida o'qiladi (`dotnet run` uni o'zi yoqadi). Serverda environment variable ishlating:
